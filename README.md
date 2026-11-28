@@ -40,6 +40,8 @@ Why two wallets: Agent Vault's wallet can only pay Buy x402 routes (its only wal
 | When (UTC) | What | Amount | Transaction |
 | --- | --- | --- | --- |
 | 28 Nov 2026 21:23 | First real fare check, DOH → LOS (owner approved the new seller in Agent Vault) | 0.023 USD₮ | [`0xe0ba…0e1c`](https://celoscan.io/tx/0xe0ba869ef59f468d15cd3f9e192899195c8cb0a9bfa23e972abf364225fa0e1c) |
+| 28 Nov 2026 21:35 | Fare check DOH → LOS, 20 Dec: 59 fares, cheapest valid Qatar Airways QR 1407 · $959 | 0.023 USD₮ | [`0x351e…b226`](https://celoscan.io/tx/0x351ead301fac05b5a7da74d732f1af1814005e1a38adf87216b2b3555c55b226) |
+| 28 Nov 2026 22:15 | Fare check DOH → LOS, 21 Dec: 32 fares, cheapest valid Qatar Airways QR 1407 · $959 (fully automatic run) | 0.023 USD₮ | [`0x8b58…11fa`](https://celoscan.io/tx/0x8b5804556455b68fa2e53c723319b959045869a57f8fd0b1abfc9849f55911fa) |
 
 ## Safety
 - Meno never sees, stores or logs card numbers, CVV, site passwords, private keys, ID images or document numbers. It only gets Agent Vault placeholder tokens.
