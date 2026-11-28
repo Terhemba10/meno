@@ -223,4 +223,19 @@ export const SCHEMA: string[] = [
   );
   ALTER TABLE users ADD COLUMN last_summary_date TEXT
   `,
+  // v5: Self Agent ID (Phase 6). Only what Self proves: agent id/address, verified name, proof expiry.
+  // The agent signing key is stored encrypted. Never document numbers, photos or raw passport data.
+  `
+  CREATE TABLE self_sessions (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token_enc TEXT NOT NULL,
+    agent_address TEXT,
+    stage TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  ALTER TABLE users ADD COLUMN self_agent_key_enc TEXT;
+  ALTER TABLE users ADD COLUMN self_agent_address TEXT;
+  ALTER TABLE users ADD COLUMN self_proof_expires_at TEXT
+  `,
 ];

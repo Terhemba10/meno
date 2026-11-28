@@ -1,6 +1,6 @@
-import { BadgeCheck, EyeOff, Globe, ShieldAlert, Unlink } from "lucide-react";
-import { Badge, Button, Card, CardHeader, PageIntro } from "@/components/ui";
-import { SelfIdCard } from "./self-id-card";
+import { BadgeCheck, EyeOff, Globe, ShieldAlert } from "lucide-react";
+import { Badge, Card, CardHeader, PageIntro } from "@/components/ui";
+import { DisconnectSelf, SelfIdCard, SignedRequestTest } from "./self-id-card";
 import { SettingSwitch } from "@/components/setting-switch";
 import { requireUser } from "@/server/auth/current";
 import { shortHash } from "@/lib/format";
@@ -33,13 +33,23 @@ export default async function MyIdPage() {
             </div>
             <div>
               <dt className="text-muted">Network</dt>
-              <dd>Celo mainnet</dd>
+              <dd>Celo {process.env.SELF_AGENT_NETWORK === "testnet" ? "Sepolia (testnet)" : "mainnet"}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">Agent address</dt>
+              <dd className="font-mono">{user.self_agent_address ? shortHash(user.self_agent_address, 8, 6) : "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">Proof valid until</dt>
+              <dd>{user.self_proof_expires_at ? user.self_proof_expires_at.slice(0, 10) : "—"}</dd>
             </div>
           </dl>
-          <div className="mt-4 border-t border-border pt-4">
-            <Button type="button" variant="danger" disabled title="Coming soon with the Self integration">
-              <Unlink aria-hidden className="size-4" /> Disconnect Self ID
-            </Button>
+          <p className="mt-4 flex items-center gap-2 text-sm text-ok-fg">
+            <BadgeCheck aria-hidden className="size-4" /> Meno signs its requests with this Self Agent ID and checks the passenger name before booking.
+          </p>
+          <div className="mt-4 flex flex-wrap items-start justify-between gap-3 border-t border-border pt-4">
+            <SignedRequestTest />
+            <DisconnectSelf />
           </div>
         </Card>
       ) : (
@@ -53,7 +63,7 @@ export default async function MyIdPage() {
         </Card>
       )}
 
-      <SelfIdCard />
+      {!verified && <SelfIdCard verified={false} />}
 
       <Card>
         <CardHeader title="Booking rule" />

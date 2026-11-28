@@ -4,8 +4,9 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { CheckCircle2, ChevronLeft, ChevronRight, Circle, CircleDashed, ExternalLink } from "lucide-react";
-import { Button, Card, Meter, MockBadge, TrustBadge } from "@/components/ui";
-import { DoneLine, SelfPanel, Steps, TelegramPanel } from "@/components/setup/panels";
+import { Button, Card, Meter, TrustBadge } from "@/components/ui";
+import { DoneLine, Steps, TelegramPanel } from "@/components/setup/panels";
+import { SelfPanel } from "@/components/setup/self-panel";
 import { CardPanel, LoginPanel, VaultPanel } from "@/components/setup/av-panels";
 import { WalletFunding, type BalancesView } from "@/components/setup/wallet-card";
 import { WalletAddressForm } from "@/components/setup/wallet-address-form";
@@ -15,8 +16,6 @@ import { skipStepAction } from "../actions";
 
 type State = "done" | "skipped" | "todo";
 
-/** Steps whose detection is still simulated in this phase (labelled MOCK in their panels). */
-const LATER: Partial<Record<StepKey, string>> = { self: "soon" };
 
 export function Wizard({
   initial,
@@ -37,11 +36,9 @@ export function Wizard({
 }) {
   const firstOpen = SETUP_STEPS.find((x) => state[x.key] === "todo")?.key ?? SETUP_STEPS.find((x) => state[x.key] !== "done")?.key ?? "trip";
   const [current, setCurrent] = useState<StepKey>(initial ?? firstOpen);
-  // UI-only progress for steps that are simulated until their phase (never written to the database)
-  const [simulated, setSimulated] = useState<Partial<Record<StepKey, boolean>>>({});
   const [pending, start] = useTransition();
 
-  const st = (k: StepKey): State => (state[k] === "done" || simulated[k] ? "done" : state[k]);
+  const st = (k: StepKey): State => state[k];
   const idx = SETUP_STEPS.findIndex((x) => x.key === current);
   const step = SETUP_STEPS[idx];
   const done = SETUP_STEPS.filter((x) => st(x.key) === "done").length;
@@ -51,14 +48,10 @@ export function Wizard({
     const after = SETUP_STEPS.slice(idx + 1).find((x) => st(x.key) !== "done") ?? SETUP_STEPS.find((x) => st(x.key) !== "done");
     if (after) go(after.key);
   }
-  const simulate = (k: StepKey) => () => {
-    setSimulated((p) => ({ ...p, [k]: true }));
-    setTimeout(next, 500);
-  };
 
   const panels: Record<StepKey, React.ReactNode> = {
     email: <DoneLine>Email confirmed: {email}. Email alerts go here.</DoneLine>,
-    self: <SelfPanel done={st("self") === "done"} onDone={simulate("self")} />,
+    self: <SelfPanel verified={st("self") === "done"} />,
     vault: <VaultPanel connected={av.connected} accessChosen={av.accessChosen} />,
     card: <CardPanel cardLabel={av.card} limitsConfirmed={av.limitsConfirmed} connected={av.accessChosen} tripMax={tripMax ?? 1200} />,
     login: <LoginPanel loginLabel={av.login} connected={av.accessChosen} />,
@@ -142,7 +135,6 @@ export function Wizard({
               <h2 className="text-xl font-semibold">{step.label}</h2>
               <p className="text-sm text-muted">{step.why}</p>
             </div>
-            {LATER[current] && <MockBadge what="automatic detection coming soon" />}
           </div>
 
           {panels[current]}

@@ -13,14 +13,15 @@ Built for Celo's *Agents Open for Business* hackathon (Self Labs tracks: **Agent
 - A busy son flying his mum from Abuja to Dubai: set it once, approve when Meno finds the cheapest night flight in budget.
 
 ## How judges can test Self Agent ID
-1. Open Meno and **sign up** (Continue with Google, or email code).
-2. Go to **My ID** → choose **Passport** (or an EU ID card / Aadhaar) → **Verify with Self**.
-3. Scan the QR code with the **Self app** and hold your document to the phone so it reads the chip.
-4. Meno shows **Verified human owner ✓** with your Self Agent ID in the sidebar. From then on Meno signs its requests with that Self Agent ID and checks the passenger name before booking.
+1. Open **https://meno-sand.vercel.app** and sign up with **Continue with Google**.
+2. Go to **My ID**, choose **Passport** (or an EU ID card / Aadhaar), then **Verify with Self**.
+3. Scan the QR code with the **Self app** (or tap *Open in the Self app* on your phone) and hold your document to the phone so it reads the chip.
+4. Keep the page open: it turns **Verified human owner ✓** by itself. Your Self Agent ID appears in the sidebar and on My ID.
+5. Click **Send a signed test request**: Meno signs a request with your Self Agent ID and Meno's public verifier (`POST /api/self/verify`) checks the signature against the Self registry on Celo.
 
-Check whether your document is supported on [Self's coverage map](https://map.self.xyz). Unverified owners can still use Meno (with an "Unverified owner" label); turning on **Only book when I'm Self-verified** makes verification required.
+What it changes: Meno signs its requests with your Self Agent ID and checks that the trip's passenger name matches your Self-verified name before booking. Unverified owners can still use Meno (labelled *Unverified owner*); **Settings → Only book when I'm Self-verified** makes it required.
 
-*(The Self flow is wired in Phase 6; until then the My ID screen shows the UI.)*
+Privacy: Meno keeps only Self's proof result, your Self Agent ID and your verified name. It never sees or stores document numbers, photos or birth dates. Coverage: [Self's map](https://map.self.xyz) (passports from many countries; ID cards: EU and Aadhaar).
 
 ## Safety
 - Meno never sees, stores or logs card numbers, CVV, site passwords, private keys, ID images or document numbers. It only gets Agent Vault placeholder tokens.

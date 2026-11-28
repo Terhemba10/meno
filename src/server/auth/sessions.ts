@@ -52,6 +52,9 @@ export type UserRow = {
   av_wallet_handle: string | null;
   av_oauth_state: string | null;
   last_summary_date: string | null;
+  self_agent_key_enc: string | null;
+  self_agent_address: string | null;
+  self_proof_expires_at: string | null;
 };
 
 /** Finds or creates the user for a verified email (or a Google account). Returns [user, isNew]. */
