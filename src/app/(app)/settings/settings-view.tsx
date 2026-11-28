@@ -9,6 +9,7 @@ import { ThemeSelect } from "@/components/theme";
 import { SampleToggle } from "@/components/sample-toggle";
 import { EVENTS, type EventKind } from "@/lib/events";
 import { SETUP_STEPS, type StepKey } from "@/lib/setup-steps";
+import { ERC8004_REGISTER_TX, MENO_AGENT_WALLET } from "@/lib/celo";
 import { disconnectTelegramAction, sendSummaryNowAction, sendTestNotificationAction, setNotificationPrefAction, setPausedAction, updateSettingsAction } from "../actions";
 
 type Prefs = Record<string, { telegram: boolean; email: boolean }>;
@@ -282,7 +283,29 @@ export function SettingsView({
           </div>
           <div>
             <dt className="text-muted">Meno&apos;s ERC-8004 identity (Celo)</dt>
-            <dd className="mt-1">{erc8004Id ? <Badge tone="ok" icon={CheckCircle2}>Agent #{erc8004Id}</Badge> : <Badge tone="idle">Not registered yet (coming soon)</Badge>}</dd>
+            <dd className="mt-1 space-y-1">
+              {erc8004Id ? (
+                <>
+                  <Badge tone="ok" icon={CheckCircle2}>
+                    Registered · Agent #{erc8004Id}
+                  </Badge>
+                  <p className="flex flex-wrap gap-x-3 text-sm">
+                    <a href={`https://celoscan.io/tx/${ERC8004_REGISTER_TX}`} target="_blank" rel="noreferrer" className="text-accent underline">
+                      Registration tx on Celoscan
+                    </a>
+                    <a href="/agent-registration.json" target="_blank" rel="noreferrer" className="text-accent underline">
+                      Registration file
+                    </a>
+                  </p>
+                  <p className="text-sm text-muted">
+                    Owner and agent wallet <span className="font-mono">{MENO_AGENT_WALLET.slice(0, 6)}…{MENO_AGENT_WALLET.slice(-4)}</span> · registry{" "}
+                    <span className="font-mono">0x8004…a432</span>
+                  </p>
+                </>
+              ) : (
+                <Badge tone="idle">Not registered yet</Badge>
+              )}
+            </dd>
           </div>
         </dl>
       </Card>

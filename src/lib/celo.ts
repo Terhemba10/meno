@@ -30,3 +30,7 @@ export const AGENT_VAULT_WALLET = "0x74e934471c5f603592baa1283e6a030a978a4f17";
 /** Meno's agent wallet (public): the Loops House agent wallet; registers Meno's ERC-8004 identity. */
 export const MENO_AGENT_WALLET = "0x5a181D2a9eFa45Acb158f0c8A0b78A1F733B1330";
 export const ERC8004_REGISTRY_CAIP10 = `eip155:${CELO_MAINNET_CHAIN_ID}:${ERC8004_IDENTITY_REGISTRY}`;
+
+/** Meno's ERC-8004 identity on Celo mainnet (registered 28 Nov 2026 from the Meno agent wallet, tagged). */
+export const ERC8004_AGENT_ID = "10176";
+export const ERC8004_REGISTER_TX = "0xc35ddd7e07da36a768bb84f70b28bfa8f1d4dbfac9cc9f25bee5cd25ceb0ddbc";

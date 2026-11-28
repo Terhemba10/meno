@@ -76,8 +76,17 @@ if (!send) {
 // ---- SEND (only with the owner's explicit approval) ----
 if (process.env.CONFIRM_ERC8004_SEND !== "I_APPROVE") throw new Error("Refusing to send: set CONFIRM_ERC8004_SEND=I_APPROVE after the owner approves the exact transaction.");
 if (!checks.every((c) => c.ok)) throw new Error("Refusing to send: a check failed.");
+// The owner approved a hard cap of 0.044 CELO for this transaction: gas limit × max fee per gas must stay within it.
+const CAP_WEI = 44_000_000_000_000_000n; // 0.044 CELO
+if (fee) throw new Error("This approval covers a CELO-paid fee only.");
+const gasLimit = (gas * 11n) / 10n; // 10% headroom keeps the worst case inside the approved 0.044 CELO cap
+const maxFeePerGas = CAP_WEI / gasLimit;
+const nowPrice = await pub.getGasPrice();
+if (nowPrice > maxFeePerGas) throw new Error(`Gas price ${nowPrice} wei is above the approved cap (${maxFeePerGas} wei per gas). Not sending.`);
+const maxPriorityFeePerGas = await pub.estimateMaxPriorityFeePerGas().catch(() => 1_000_000_000n);
+console.log(`\nfee cap: gas limit ${gasLimit} × max ${maxFeePerGas} wei = ${formatEther(gasLimit * maxFeePerGas)} CELO (approved ≤ 0.044) · value 0`);
 const wallet = createWalletClient({ account, chain: celo, transport: http(process.env.CELO_RPC_URL || "https://forno.celo.org") });
-const hash = await wallet.sendTransaction({ to: REGISTRY, data, gas: (gas * 12n) / 10n, ...(fee ? { feeCurrency: fee.adapter } : {}) });
+const hash = await wallet.sendTransaction({ to: REGISTRY, data, value: 0n, gas: gasLimit, maxFeePerGas, maxPriorityFeePerGas: maxPriorityFeePerGas < maxFeePerGas ? maxPriorityFeePerGas : maxFeePerGas });
 console.log(`\nsent: https://celoscan.io/tx/${hash}`);
 const receipt = await pub.waitForTransactionReceipt({ hash });
 const ev = receipt.logs.map((l) => { try { return decodeEventLog({ abi, data: l.data, topics: l.topics }); } catch { return null; } }).find((e) => e?.eventName === "Registered");

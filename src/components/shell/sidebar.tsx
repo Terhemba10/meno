@@ -8,6 +8,7 @@ import { NAV, SETTINGS_NAV, isActive, type NavItem } from "@/lib/nav";
 import { Logo, type MenoState } from "@/components/logo";
 import { shortHash } from "@/lib/format";
 import { signOutAction } from "@/app/(auth)/actions";
+import { ERC8004_AGENT_ID, ERC8004_REGISTER_TX } from "@/lib/celo";
 
 export type ProfileInfo = {
   name: string;
@@ -88,7 +89,19 @@ export function Sidebar({
           </li>
           <li className="flex items-center gap-1.5">
             <Fingerprint aria-hidden className={clsx("size-4", profile.erc8004Registered ? "text-ok-dot" : "text-sidebar-muted")} />
-            {profile.erc8004Registered ? <span>Meno · ERC-8004 registered ✓</span> : <span className="text-sidebar-muted">Meno · ERC-8004 not registered yet</span>}
+            {profile.erc8004Registered ? (
+              <a
+                href={`https://celoscan.io/tx/${ERC8004_REGISTER_TX}`}
+                target="_blank"
+                rel="noreferrer"
+                className="hover:underline"
+                title="Meno's ERC-8004 registration on Celo (Celoscan)"
+              >
+                Meno · ERC-8004 #{ERC8004_AGENT_ID} ✓
+              </a>
+            ) : (
+              <span className="text-sidebar-muted">Meno · ERC-8004 not registered yet</span>
+            )}
           </li>
         </ul>
         <form action={signOutAction}>
