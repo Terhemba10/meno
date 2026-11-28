@@ -47,12 +47,8 @@ async function callTool(accessToken: string, name: string, args: Record<string, 
   try {
     const r = (await client.callTool({ name, arguments: args }, undefined, { timeout: 40_000 })) as { content?: { type: string; text?: string }[]; isError?: boolean };
     const text = (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
-    let json: unknown = null;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      /* status-line text */
-    }
+    // answers are "status=… line(s)" + a JSON object + sometimes more text after it
+    const json: unknown = extractJson(text);
     if (r.isError) throw new Error(`${name}: ${text.slice(0, 400)}`);
     return { text, json };
   } finally {
@@ -68,6 +64,37 @@ const safeJson = (s: string) => {
     return null;
   }
 };
+
+/**
+ * Finds the first complete top-level JSON object or array in a tool answer, ignoring the status line
+ * before it and any text after it (strings and escapes are respected when matching braces).
+ */
+export function extractJson(text: string): unknown {
+  for (let start = text.search(/[{[]/); start !== -1 && start < text.length; ) {
+    const open = text[start];
+    const close = open === "{" ? "}" : "]";
+    let depth = 0;
+    let inStr = false;
+    for (let i = start; i < text.length; i++) {
+      const ch = text[i];
+      if (inStr) {
+        if (ch === "\\") i++;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') inStr = true;
+      else if (ch === open) depth++;
+      else if (ch === close && --depth === 0) {
+        const parsed = safeJson(text.slice(start, i + 1));
+        if (parsed !== null) return parsed;
+        break;
+      }
+    }
+    const next = text.slice(start + 1).search(/[{[]/);
+    start = next === -1 ? -1 : start + 1 + next;
+  }
+  return null;
+}
 
 export function parseStatusLine(text: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -106,7 +133,7 @@ export function liveAgentVault(accessToken: string): AgentVault {
         s = parseStatusLine(text);
       }
       if (s.status === "error" || /status=error/.test(text)) throw new Error(text.split("\n")[0].slice(0, 200));
-      const j = (r.json ?? safeJson(text.slice(text.indexOf("{")))) as { status?: number; body?: unknown; amount?: string | number; token?: string; txHash?: string; transaction?: string } | null;
+      const j = (r.json ?? extractJson(text)) as { status?: number; body?: unknown; amount?: string | number; token?: string; txHash?: string; transaction?: string } | null;
       return {
         status: Number(j?.status ?? s.http ?? 200),
         body: j?.body ?? j,

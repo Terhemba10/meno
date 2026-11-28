@@ -90,13 +90,20 @@ export async function accessToken(db: DB, user: UserRow): Promise<string | null>
   const refresh = decrypt(user.av_refresh_token_enc);
   if (!refresh) return token;
   try {
+    // Agent Vault access tokens last ~5 minutes and every refresh rotates the refresh token
     const t = await tokenRequest(db, { grant_type: "refresh_token", refresh_token: refresh });
     await saveTokens(db, user.id, t);
     return t.access_token;
   } catch {
+    // another request (another tab, the cron) may have refreshed first: use what it saved
+    const latest = await one<{ av_access_token_enc: string | null; av_token_expires_at: string | null }>(db, "SELECT av_access_token_enc, av_token_expires_at FROM users WHERE id = ?", [user.id]);
+    if (latest?.av_token_expires_at && Date.parse(latest.av_token_expires_at) > Date.now()) return decrypt(latest.av_access_token_enc);
     return null;
   }
 }
+
+/** booking.com, www.booking.com, https://account.booking.com/… all count. */
+export const isBookingCom = (site: string | null | undefined) => !!site && /(^|[./])booking\.com(\/|$)/i.test(site.replace(/^https?:\/\//, ""));
 
 export type AvStatus = { connected: boolean; accessChosen: boolean; card: string | null; login: string | null; wallet: boolean; note?: string; accessUrl?: string };
 
@@ -115,7 +122,7 @@ export async function detect(db: DB, user: UserRow): Promise<AvStatus> {
   try {
     const cat = await liveAgentVault(token).catalog();
     const card = cat.cards?.[0] ? `${cat.cards[0].nickname || "AV-CARD"} · ${cat.cards[0].brand} ••••` : null;
-    const login = cat.logins?.find((l) => /booking\.com$/.test(l.website))?.label ?? null;
+    const login = cat.logins?.find((l) => isBookingCom(l.website) || (l as { extraWebsites?: string[] }).extraWebsites?.some(isBookingCom))?.label ?? null;
     const wallet = cat.wallets?.[0]?.card ?? null;
     await run(db, "UPDATE users SET av_connected = 1, av_card_label = ?, av_login_label = ?, av_wallet_handle = ? WHERE id = ?", [card, login, wallet, user.id]);
     return { connected: true, accessChosen: true, card, login, wallet: !!wallet, note: cat.walletNote ?? undefined };

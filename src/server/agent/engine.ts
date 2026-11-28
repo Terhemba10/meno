@@ -10,6 +10,7 @@ import type { EventKind } from "@/lib/events";
 import { capAllows, convert, evaluateFare, namesMatch, pickCheapest, round2, type Fare, type FarePick, type Rates, type TripRules } from "./rules";
 import { liveSearch, mockSearch, nextSearchDate } from "./fares";
 import type { AgentVault, CatalogCard } from "./agentvault";
+import { isBookingCom } from "./av-oauth";
 import type { Llm, Msg, ToolSpec } from "./llm";
 
 /**
@@ -310,7 +311,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
         return { booking_id: open.id, status: open.status, note: "A booking for this trip is already open." };
       }
       const cat = await ctx.av.catalog("https://www.booking.com");
-      const login = cat.logins.find((l) => /booking\.com$/.test(l.website));
+      const login = cat.logins.find((l) => isBookingCom(l.website));
       if (!login) {
         await record(ctx, { kind: "error_signin_failed", title: "Sign-in failed: no booking.com login", detail: "Save your booking.com login in Agent Vault (Vault → Logins).", tone: "bad", tripId: t.id }, {
           title: "Sign-in failed: no booking.com login",

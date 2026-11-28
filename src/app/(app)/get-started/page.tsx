@@ -3,7 +3,8 @@ import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
 import { setupState } from "@/server/setup";
 import { walletBalances } from "@/server/celo";
-import { maxUsdTripPrice } from "@/server/repo";
+import { getUser, maxUsdTripPrice } from "@/server/repo";
+import { detect } from "@/server/agent/av-oauth";
 import { SETUP_STEPS, type StepKey } from "@/lib/setup-steps";
 
 export const metadata = { title: "Get started" };
@@ -13,7 +14,13 @@ export default async function GetStartedPage({ searchParams }: { searchParams: P
   const { step } = await searchParams;
   const initial = SETUP_STEPS.some((s) => s.key === step) ? (step as StepKey) : undefined;
   const d = (await db());
-  const [state, balances] = await Promise.all([setupState(d, user), walletBalances(user.wallet_address)]);
+  // connected but card/login not seen yet: ask Agent Vault again (read-only) so steps 4 and 5 can turn ✓
+  let user2 = user;
+  if (user.av_access_token_enc && (!user.av_connected || !user.av_card_label || !user.av_login_label)) {
+    await detect(d, user).catch(() => null);
+    user2 = (await getUser(d, user.id)) ?? user;
+  }
+  const [state, balances] = await Promise.all([setupState(d, user2), walletBalances(user2.wallet_address)]);
   const maxTrip = { m: await maxUsdTripPrice(d, user.id) };
   return (
     <Wizard
@@ -24,7 +31,7 @@ export default async function GetStartedPage({ searchParams }: { searchParams: P
       wallet={user.wallet_address}
       balances={balances}
       tripMax={maxTrip.m}
-      av={{ connected: !!user.av_access_token_enc, accessChosen: !!user.av_connected, card: user.av_card_label, login: user.av_login_label, limitsConfirmed: !!user.av_limits_confirmed }}
+      av={{ connected: !!user2.av_access_token_enc, accessChosen: !!user2.av_connected, card: user2.av_card_label, login: user2.av_login_label, limitsConfirmed: !!user2.av_limits_confirmed }}
     />
   );
 }
