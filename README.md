@@ -27,11 +27,14 @@ Check whether your document is supported on [Self's coverage map](https://map.se
 - Email codes and session tokens are stored as hashes only.
 - Secrets live in `.env.local` (git-ignored). `.env.example` has empty values.
 
+## Live
+**https://meno-sand.vercel.app** (Vercel + Turso). Integrations still being built are labelled *coming soon* / MOCK, and no payments run from production yet.
+
 ## Run locally
 ```powershell
 npm.cmd install
 npm.cmd run dev
 ```
-Copy `.env.example` to `.env.local` and fill it in. Checks: `npm.cmd test`, `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd run check:contrast`.
+Copy `.env.example` to `.env.local` and fill it in. Local dev uses a SQLite file (`DATABASE_URL=file:data/meno.db`, then `npm.cmd run db:migrate`); production uses Turso (`npm.cmd run db:migrate:turso`). Checks: `npm.cmd test`, `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd run check:contrast`.
 
 Airport data: [OurAirports](https://ourairports.com/data/) (public domain), built into `data/airports.json` by `scripts/build-airports.mjs`.

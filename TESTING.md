@@ -43,3 +43,11 @@ The full test plan (cases 1–17 from the brief) is added as each phase lands.
 - [x] Wizard progress is stored on the account (skip/resume), not in the browser.
 - [ ] Email-code sign-in end to end with the owner's email (needs the owner's inbox).
 - [ ] Continue with Google (needs GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).
+
+## Production checks (https://meno-sand.vercel.app, 28 Nov 2026)
+
+- [x] Sign-in and sign-up pages load; signed-out visitors are redirected to /sign-in; the airport API refuses anonymous calls (401).
+- [x] POST /api/cron/check-fares: 401 without or with a wrong x-cron-secret; with the right secret it answers "scheduler is off" and does nothing; GET → 405.
+- [x] Email code for a non-owner address → the clear test-mode message (proves Turso and Resend are wired).
+- [x] Isolation, live: user A added 3 trips; user B saw no trips, nothing from A on Fare watch, Bookings, Activity or Approvals, and A's /trips/<id>/edit shows 404. Both test users and all their rows were then deleted.
+- [ ] Continue with Google end to end (needs the Google OAuth client).
