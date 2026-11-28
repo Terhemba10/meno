@@ -13,7 +13,7 @@ export const metadata = { title: "Approvals" };
 // Its docs give no per-request URL, so the button opens the dashboard.
 export default async function ApprovalsPage() {
   const user = await requireUser();
-  const pending = listBookings(db(), user.id, "approval");
+  const pending = await listBookings((await db()), user.id, "approval");
   return (
     <div>
       <PageIntro>Meno prepared these up to the payment step. Approving in Agent Vault is the payment. Meno never sees your card.</PageIntro>

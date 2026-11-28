@@ -5,7 +5,7 @@ import { shellCounts } from "@/server/repo";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const { approvals, unread } = shellCounts(db(), user.id);
+  const { approvals, unread } = await shellCounts((await db()), user.id);
   const state = user.paused ? "paused" : approvals ? "waiting" : "watching";
   return (
     <AppShell

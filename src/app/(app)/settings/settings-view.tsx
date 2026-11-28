@@ -152,7 +152,7 @@ export function SettingsView({
               </Button>
             </div>
           </div>
-          {tested && <p role="status" className="text-sm text-wait-fg">Nothing was sent: Telegram and email sending arrive in Phase 5.</p>}
+          {tested && <p role="status" className="text-sm text-wait-fg">Nothing was sent: Telegram and email alerts are coming soon.</p>}
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-sm">
@@ -242,13 +242,13 @@ export function SettingsView({
                   Connected
                 </Badge>
               ) : (
-                <Badge tone="idle">Not connected yet (Phase 4)</Badge>
+                <Badge tone="idle">Not connected yet (coming soon)</Badge>
               )}
             </dd>
           </div>
           <div>
             <dt className="text-muted">Meno&apos;s ERC-8004 identity (Celo)</dt>
-            <dd className="mt-1">{erc8004Id ? <Badge tone="ok" icon={CheckCircle2}>Agent #{erc8004Id}</Badge> : <Badge tone="idle">Not registered yet (Phase 8)</Badge>}</dd>
+            <dd className="mt-1">{erc8004Id ? <Badge tone="ok" icon={CheckCircle2}>Agent #{erc8004Id}</Badge> : <Badge tone="idle">Not registered yet (coming soon)</Badge>}</dd>
           </div>
         </dl>
       </Card>

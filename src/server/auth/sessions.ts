@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { newId, nowIso, type DB } from "../db";
+import { newId, nowIso, one, run, type DB } from "../db";
 
 export const SESSION_COOKIE = "meno_session";
 export const SESSION_TTL_MS = 30 * 24 * 3600_000;
@@ -49,52 +49,48 @@ export type UserRow = {
 };
 
 /** Finds or creates the user for a verified email (or a Google account). Returns [user, isNew]. */
-export function upsertUser(db: DB, email: string, extra: { name?: string | null; googleSub?: string | null } = {}): [UserRow, boolean] {
-  let user = db.prepare("SELECT * FROM users WHERE email = ?").get(email) as UserRow | undefined;
-  if (user) {
-    if (extra.googleSub && !user.google_sub) db.prepare("UPDATE users SET google_sub = ? WHERE id = ?").run(extra.googleSub, user.id);
-    if (extra.name && !user.name) db.prepare("UPDATE users SET name = ? WHERE id = ?").run(extra.name, user.id);
-    return [db.prepare("SELECT * FROM users WHERE id = ?").get(user.id) as UserRow, false];
+export async function upsertUser(db: DB, email: string, extra: { name?: string | null; googleSub?: string | null } = {}): Promise<[UserRow, boolean]> {
+  const existing = await one<UserRow>(db, "SELECT * FROM users WHERE email = ?", [email]);
+  if (existing) {
+    if (extra.googleSub && !existing.google_sub) await run(db, "UPDATE users SET google_sub = ? WHERE id = ?", [extra.googleSub, existing.id]);
+    if (extra.name && !existing.name) await run(db, "UPDATE users SET name = ? WHERE id = ?", [extra.name, existing.id]);
+    return [(await one<UserRow>(db, "SELECT * FROM users WHERE id = ?", [existing.id]))!, false];
   }
   const id = newId("u_");
-  // The owner's wallet address (public) is pre-filled from .env.local; other users paste theirs once.
+  // The owner's wallet address (public) can be pre-filled from env; other users paste theirs once.
   const ownerWallet =
-    process.env.OWNER_EMAIL && process.env.OWNER_EMAIL.toLowerCase() === email ? process.env.AGENT_VAULT_WALLET_ADDRESS ?? null : null;
-  db.prepare("INSERT INTO users (id, email, name, google_sub, created_at, wallet_address) VALUES (?, ?, ?, ?, ?, ?)").run(
+    process.env.OWNER_EMAIL && process.env.OWNER_EMAIL.toLowerCase() === email ? (process.env.AGENT_VAULT_WALLET_ADDRESS ?? null) : null;
+  await run(db, "INSERT INTO users (id, email, name, google_sub, created_at, wallet_address) VALUES (?, ?, ?, ?, ?, ?)", [
     id,
     email,
     extra.name ?? null,
     extra.googleSub ?? null,
     nowIso(),
     ownerWallet,
-  );
-  user = db.prepare("SELECT * FROM users WHERE id = ?").get(id) as UserRow;
-  return [user, true];
+  ]);
+  return [(await one<UserRow>(db, "SELECT * FROM users WHERE id = ?", [id]))!, true];
 }
 
-export function createSession(db: DB, userId: string, userAgent?: string | null) {
+export async function createSession(db: DB, userId: string, userAgent?: string | null) {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + SESSION_TTL_MS);
-  db.prepare("INSERT INTO sessions (token_hash, user_id, created_at, expires_at, user_agent) VALUES (?, ?, ?, ?, ?)").run(
+  await run(db, "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, user_agent) VALUES (?, ?, ?, ?, ?)", [
     hash(token),
     userId,
     nowIso(),
     expires.toISOString(),
     userAgent?.slice(0, 200) ?? null,
-  );
+  ]);
   return { token, expires };
 }
 
-export function userForToken(db: DB, token: string | undefined): UserRow | null {
+export async function userForToken(db: DB, token: string | undefined): Promise<UserRow | null> {
   if (!token) return null;
-  const row = db
-    .prepare("SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?")
-    .get(hash(token), nowIso()) as UserRow | undefined;
-  return row ?? null;
+  return one<UserRow>(db, "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?", [hash(token), nowIso()]);
 }
 
-export function deleteSession(db: DB, token: string | undefined) {
-  if (token) db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hash(token));
+export async function deleteSession(db: DB, token: string | undefined) {
+  if (token) await run(db, "DELETE FROM sessions WHERE token_hash = ?", [hash(token)]);
 }
 
 export { newId };

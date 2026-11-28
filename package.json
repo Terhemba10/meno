@@ -10,9 +10,12 @@
     "check:contrast": "node scripts/check-contrast.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build:airports": "node scripts/build-airports.mjs"
+    "build:airports": "node scripts/build-airports.mjs",
+    "db:migrate": "node --env-file=.env.local scripts/migrate.mjs",
+    "db:migrate:turso": "node --env-file=.env.local scripts/migrate.mjs --turso"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.83.0",
     "next": "16.4.6",

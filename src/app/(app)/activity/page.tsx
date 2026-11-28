@@ -14,8 +14,8 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
       <PageIntro>Every step Meno takes, newest first: x402 payments with Celoscan links, Agent Vault sign-ins, limit blocks and approvals.</PageIntro>
       <ActivityView
         key={tab ?? "timeline"}
-        items={listActivity(db(), user.id, { limit: 300 })}
-        notes={listNotifications(db(), user.id)}
+        items={await listActivity((await db()), user.id, { limit: 300 })}
+        notes={await listNotifications((await db()), user.id)}
         initialTab={tab}
         timeZone={user.timezone}
       />

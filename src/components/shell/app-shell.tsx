@@ -59,7 +59,7 @@ export function AppShell({
     setMsg("");
     setTimeout(() => {
       setChecking(false);
-      setMsg("Live fare checks arrive in Phase 4. No paid call was made.");
+      setMsg("Coming soon: live fare checks. No paid call was made.");
     }, 600);
   }
 

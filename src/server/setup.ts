@@ -2,6 +2,7 @@ import "server-only";
 import type { DB } from "./db";
 import type { UserRow } from "./auth/sessions";
 import { walletBalances } from "./celo";
+import { countRealTrips } from "./repo";
 import type { StepKey } from "@/lib/setup-steps";
 
 export type StepState = "done" | "skipped" | "todo";
@@ -9,8 +10,7 @@ export type StepState = "done" | "skipped" | "todo";
 /** Real per-user setup progress (no browser storage). Agent Vault and Telegram detection land in Phases 4–5. */
 export async function setupState(db: DB, user: UserRow): Promise<Record<StepKey, StepState>> {
   const skipped = new Set<string>(JSON.parse(user.onboarding_skipped || "[]"));
-  const trips = (db.prepare("SELECT COUNT(*) AS n FROM trips WHERE user_id = ? AND sample = 0").get(user.id) as { n: number }).n;
-  const bal = user.wallet_address ? await walletBalances(user.wallet_address) : null;
+  const [trips, bal] = await Promise.all([countRealTrips(db, user.id), user.wallet_address ? walletBalances(user.wallet_address) : null]);
   const done: Record<StepKey, boolean> = {
     email: true,
     self: !!user.self_verified,
@@ -21,7 +21,5 @@ export async function setupState(db: DB, user: UserRow): Promise<Record<StepKey,
     wallet: !!bal && bal.total > 0,
     trip: trips > 0,
   };
-  return Object.fromEntries(
-    (Object.keys(done) as StepKey[]).map((k) => [k, done[k] ? "done" : skipped.has(k) ? "skipped" : "todo"]),
-  ) as Record<StepKey, StepState>;
+  return Object.fromEntries((Object.keys(done) as StepKey[]).map((k) => [k, done[k] ? "done" : skipped.has(k) ? "skipped" : "todo"])) as Record<StepKey, StepState>;
 }

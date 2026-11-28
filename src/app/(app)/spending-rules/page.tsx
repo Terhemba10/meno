@@ -12,7 +12,7 @@ export const metadata = { title: "Spending rules" };
 
 export default async function SpendingRulesPage() {
   const u = await requireUser();
-  const spent = x402SpentToday(db(), u.id);
+  const spent = await x402SpentToday((await db()), u.id);
   const open = (
     <a href={AGENT_VAULT_DASHBOARD} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-accent-fg hover:bg-accent-hover">
       Open Agent Vault dashboard <ExternalLink aria-hidden className="size-4" />

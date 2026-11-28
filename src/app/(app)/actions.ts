@@ -11,6 +11,7 @@ import {
   getTrip,
   logActivity,
   removeSample,
+  setSkipped,
   setNotificationPref,
   setTripPaused,
   updateSettings,
@@ -80,9 +81,9 @@ export async function saveTripAction(id: string | null, f: TripFormData, redirec
   if (!to) errors.to = "Choose where you fly to (pick from the list).";
   if (Object.keys(errors).length) return { ok: false, errors };
 
-  const trip = id ? updateTrip(db(), user.id, id, input) : createTrip(db(), user.id, input);
+  const trip = id ? await updateTrip((await db()), user.id, id, input) : await createTrip((await db()), user.id, input);
   if (!trip) return { ok: false, errors: { form: "This trip no longer exists." } };
-  logActivity(db(), user.id, {
+  await logActivity((await db()), user.id, {
     kind: id ? "trip_updated" : "trip_created",
     title: id ? `Trip updated · ${trip.from_code} → ${trip.to_code}` : `Trip created · ${trip.from_code} → ${trip.to_code}`,
     detail: `${trip.name} · ${trip.date_from} to ${trip.date_to} · range ${trip.min_price}–${trip.max_price} ${trip.currency}`,
@@ -95,36 +96,36 @@ export async function saveTripAction(id: string | null, f: TripFormData, redirec
 
 export async function toggleTripPauseAction(id: string) {
   const user = await requireUser();
-  const t = getTrip(db(), user.id, id);
+  const t = await getTrip((await db()), user.id, id);
   if (!t) return;
-  setTripPaused(db(), user.id, id, t.status !== "paused");
+  await setTripPaused((await db()), user.id, id, t.status !== "paused");
   revalidatePath("/", "layout");
 }
 
 export async function deleteTripAction(id: string) {
   const user = await requireUser();
-  const t = getTrip(db(), user.id, id);
-  if (t && deleteTrip(db(), user.id, id))
-    logActivity(db(), user.id, { kind: "trip_deleted", title: `Trip deleted · ${t.from_code} → ${t.to_code}`, detail: t.name, tone: "idle" });
+  const t = await getTrip((await db()), user.id, id);
+  if (t && await deleteTrip((await db()), user.id, id))
+    await logActivity((await db()), user.id, { kind: "trip_deleted", title: `Trip deleted · ${t.from_code} → ${t.to_code}`, detail: t.name, tone: "idle" });
   revalidatePath("/", "layout");
 }
 
 export async function updateSettingsAction(patch: Record<string, unknown>): Promise<{ ok: boolean; rejected: string[] }> {
   const user = await requireUser();
-  const rejected = updateSettings(db(), user.id, patch);
+  const rejected = await updateSettings((await db()), user.id, patch);
   revalidatePath("/", "layout");
   return { ok: rejected.length === 0, rejected };
 }
 
 export async function saveThemeAction(theme: string) {
   const user = await requireUser();
-  updateSettings(db(), user.id, { theme });
+  await updateSettings((await db()), user.id, { theme });
 }
 
 export async function setPausedAction(paused: boolean) {
   const user = await requireUser();
-  updateSettings(db(), user.id, { paused });
-  logActivity(db(), user.id, {
+  await updateSettings((await db()), user.id, { paused });
+  await logActivity((await db()), user.id, {
     kind: paused ? "meno_paused" : "meno_resumed",
     title: paused ? "Meno paused" : "Meno resumed",
     detail: paused ? "No fare checks, x402 payments or bookings until you resume." : "Fare checks run on your schedule again.",
@@ -136,13 +137,13 @@ export async function setPausedAction(paused: boolean) {
 export async function setNotificationPrefAction(kind: string, channel: "telegram" | "email", on: boolean) {
   const user = await requireUser();
   if (!EVENTS.some((e) => e.kind === kind)) return;
-  setNotificationPref(db(), user.id, kind, channel, on);
+  await setNotificationPref((await db()), user.id, kind, channel, on);
 }
 
 export async function sampleDataAction(add: boolean) {
   const user = await requireUser();
-  if (add) seedSample(db(), user.id);
-  else removeSample(db(), user.id);
+  if (add) await seedSample((await db()), user.id);
+  else await removeSample((await db()), user.id);
   revalidatePath("/", "layout");
 }
 
@@ -151,6 +152,6 @@ export async function skipStepAction(step: string, skipped: boolean) {
   const list = new Set<string>(JSON.parse(user.onboarding_skipped || "[]"));
   if (skipped) list.add(step);
   else list.delete(step);
-  db().prepare("UPDATE users SET onboarding_skipped = ? WHERE id = ?").run(JSON.stringify([...list]), user.id);
+  await setSkipped(await db(), user.id, JSON.stringify([...list]));
   revalidatePath("/", "layout");
 }

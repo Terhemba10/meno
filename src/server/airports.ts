@@ -1,6 +1,6 @@
 import "server-only";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+// Bundled into the server build (no file reads at runtime: serverless-ready).
+import AIRPORTS from "../../data/airports.json";
 
 /** Local airport search over data/airports.json (OurAirports, public domain). */
 export type Airport = { code: string; name: string; city: string; country: string; cc: string; tz: string; big: boolean };
@@ -15,11 +15,7 @@ export type AirportHit = {
   all: boolean;
 };
 
-let cache: { airports: Airport[]; cities: CityGroup[] } | null = null;
-function data() {
-  if (!cache) cache = JSON.parse(readFileSync(resolve(process.cwd(), "data/airports.json"), "utf8"));
-  return cache!;
-}
+const data = () => AIRPORTS as { airports: Airport[]; cities: CityGroup[] };
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 

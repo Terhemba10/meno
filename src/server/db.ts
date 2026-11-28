@@ -1,267 +1,95 @@
 import "server-only";
-import { DatabaseSync } from "node:sqlite";
-import { mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { createClient, type Client, type InArgs, type InStatement, type ResultSet } from "@libsql/client";
 import { randomBytes } from "node:crypto";
+import { SCHEMA } from "./schema";
 
 /**
- * SQLite via Node's built-in `node:sqlite` (no native addon, no ORM engine: light on RAM).
- * Rule: this file never stores secrets. No card numbers, CVV, passwords, private keys,
- * ID images or document numbers. Codes and session tokens are stored only as hashes.
+ * Database: libSQL.
+ *  - Production (Vercel): Turso, from TURSO_DATABASE_URL + TURSO_AUTH_TOKEN. No local files.
+ *  - Development: a local SQLite file, DATABASE_URL (default file:data/meno.db).
+ *  - Tests: an in-memory database (openMemory).
+ * Rule: no secrets in here. No card numbers, CVV, passwords, private keys, ID images or
+ * document numbers. Codes and session tokens are stored only as hashes.
  */
+export type DB = Client;
+export type Row = Record<string, unknown>;
 
-const SCHEMA: string[] = [
-  // v1
-  `
-  CREATE TABLE users (
-    id TEXT PRIMARY KEY,
-    email TEXT NOT NULL UNIQUE,
-    name TEXT,
-    google_sub TEXT UNIQUE,
-    created_at TEXT NOT NULL,
-    timezone TEXT NOT NULL DEFAULT 'UTC',
-    theme TEXT NOT NULL DEFAULT 'system' CHECK (theme IN ('light','dark','system')),
-    display_currency TEXT NOT NULL DEFAULT 'USD',
-    paused INTEGER NOT NULL DEFAULT 0,
-    check_interval_h INTEGER NOT NULL DEFAULT 3 CHECK (check_interval_h IN (1,3,6)),
-    x402_daily_cap REAL NOT NULL DEFAULT 0.25,
-    approval_timer_min INTEGER NOT NULL DEFAULT 30,
-    summary_time TEXT NOT NULL DEFAULT '21:00',
-    send_everything INTEGER NOT NULL DEFAULT 0,
-    llm_provider TEXT NOT NULL DEFAULT 'gemini',
-    only_book_verified INTEGER NOT NULL DEFAULT 0,
-    self_verified INTEGER NOT NULL DEFAULT 0,
-    self_agent_id TEXT,
-    self_verified_name TEXT,
-    self_document TEXT,
-    self_verified_at TEXT,
-    telegram_chat_id TEXT,
-    wallet_address TEXT,
-    av_connected INTEGER NOT NULL DEFAULT 0,
-    av_card_label TEXT,
-    av_login_label TEXT,
-    av_limits_confirmed INTEGER NOT NULL DEFAULT 0,
-    av_limit_per_tx REAL,
-    av_limit_confirm_above REAL,
-    av_limit_daily REAL,
-    av_limit_weekly REAL,
-    av_limit_monthly REAL,
-    onboarding_skipped TEXT NOT NULL DEFAULT '[]'
-  );
-
-  CREATE TABLE sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
-    user_agent TEXT
-  );
-  CREATE INDEX sessions_user ON sessions(user_id);
-
-  CREATE TABLE email_codes (
-    id TEXT PRIMARY KEY,
-    email TEXT NOT NULL,
-    code_hash TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
-    attempts INTEGER NOT NULL DEFAULT 0,
-    used_at TEXT
-  );
-  CREATE INDEX email_codes_email ON email_codes(email, created_at);
-
-  CREATE TABLE trips (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    from_code TEXT NOT NULL, from_city TEXT NOT NULL, from_tz TEXT NOT NULL, from_airports TEXT NOT NULL,
-    to_code TEXT NOT NULL, to_city TEXT NOT NULL, to_airports TEXT NOT NULL,
-    trip_type TEXT NOT NULL CHECK (trip_type IN ('one-way','round')),
-    date_from TEXT NOT NULL, date_to TEXT NOT NULL,
-    return_from TEXT, return_to TEXT,
-    adults INTEGER NOT NULL DEFAULT 1,
-    cabin TEXT NOT NULL DEFAULT 'Economy',
-    max_stops INTEGER NOT NULL DEFAULT 1,
-    max_layover_h INTEGER NOT NULL DEFAULT 8,
-    allow_overnight_change INTEGER NOT NULL DEFAULT 0,
-    night_from TEXT, night_to TEXT,
-    min_price REAL NOT NULL, max_price REAL NOT NULL,
-    currency TEXT NOT NULL DEFAULT 'USD',
-    passenger_name TEXT,
-    status TEXT NOT NULL DEFAULT 'watching' CHECK (status IN ('watching','approval','booked','blocked','paused')),
-    sample INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-    CHECK (min_price < max_price)
-  );
-  CREATE INDEX trips_user ON trips(user_id);
-
-  CREATE TABLE fare_checks (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
-    at TEXT NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('ok','no-fares','over-budget','error','cap-reached')),
-    x402_amount REAL NOT NULL DEFAULT 0,
-    x402_token TEXT,
-    tx_hash TEXT,
-    cheapest_total_usd REAL,
-    fares_count INTEGER NOT NULL DEFAULT 0,
-    error TEXT,
-    sample INTEGER NOT NULL DEFAULT 0
-  );
-  CREATE INDEX fare_checks_user_at ON fare_checks(user_id, at);
-  CREATE INDEX fare_checks_trip ON fare_checks(trip_id, at);
-
-  CREATE TABLE fares (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    check_id TEXT NOT NULL REFERENCES fare_checks(id) ON DELETE CASCADE,
-    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
-    airline TEXT, flight TEXT,
-    depart TEXT NOT NULL, arrive TEXT,
-    stops INTEGER NOT NULL DEFAULT 0,
-    layover_mins INTEGER NOT NULL DEFAULT 0,
-    base REAL NOT NULL, bags REAL NOT NULL DEFAULT 0, fees REAL NOT NULL DEFAULT 0,
-    currency TEXT NOT NULL,
-    total_usd REAL NOT NULL,
-    valid INTEGER NOT NULL,
-    reason TEXT,
-    raw TEXT
-  );
-  CREATE INDEX fares_check ON fares(check_id);
-
-  CREATE TABLE bookings (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
-    fare_id TEXT REFERENCES fares(id) ON DELETE SET NULL,
-    route TEXT NOT NULL, airline TEXT, flight TEXT, depart TEXT, tz TEXT,
-    total_usd REAL NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('prepared','approval','approved','booked','blocked','denied')),
-    site TEXT, card_label TEXT,
-    reference TEXT, reason TEXT,
-    prepared_at TEXT NOT NULL, approval_deadline TEXT, updated_at TEXT NOT NULL,
-    sample INTEGER NOT NULL DEFAULT 0
-  );
-  CREATE INDEX bookings_user ON bookings(user_id, status);
-
-  CREATE TABLE activity (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    at TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    title TEXT NOT NULL,
-    detail TEXT NOT NULL DEFAULT '',
-    tone TEXT NOT NULL DEFAULT 'idle',
-    tx_hash TEXT, amount_usdt REAL, reference TEXT,
-    trip_id TEXT, booking_id TEXT,
-    sample INTEGER NOT NULL DEFAULT 0
-  );
-  CREATE INDEX activity_user_at ON activity(user_id, at);
-
-  CREATE TABLE notifications (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    activity_id TEXT REFERENCES activity(id) ON DELETE SET NULL,
-    channel TEXT NOT NULL CHECK (channel IN ('telegram','email')),
-    priority TEXT NOT NULL CHECK (priority IN ('important','routine')),
-    title TEXT NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('queued','sent','failed-retrying','failed','in-summary','undeliverable')),
-    attempts INTEGER NOT NULL DEFAULT 0,
-    last_error TEXT,
-    created_at TEXT NOT NULL,
-    sent_at TEXT,
-    sample INTEGER NOT NULL DEFAULT 0
-  );
-  CREATE INDEX notifications_user ON notifications(user_id, created_at);
-
-  CREATE TABLE notification_prefs (
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL,
-    telegram INTEGER NOT NULL DEFAULT 1,
-    email INTEGER NOT NULL DEFAULT 1,
-    PRIMARY KEY (user_id, kind)
-  );
-  `,
-  // v2: limits of the wallet-only agent card used for x402 (as the user set them in Agent Vault)
-  `
-  ALTER TABLE users ADD COLUMN av_x402_card_label TEXT;
-  ALTER TABLE users ADD COLUMN av_x402_per_payment REAL;
-  ALTER TABLE users ADD COLUMN av_x402_daily REAL;
-  ALTER TABLE users ADD COLUMN av_x402_weekly REAL;
-  ALTER TABLE users ADD COLUMN av_x402_monthly REAL;
-  `,
-];
-
-/**
- * node:sqlite returns rows as null-prototype objects, which React refuses to pass to Client
- * Components. Make every get()/all() return plain objects, once, here.
- */
-function plainRows(db: DatabaseSync) {
-  const prepare = db.prepare.bind(db);
-  db.prepare = ((sql: string) => {
-    const st = prepare(sql);
-    const get = st.get.bind(st);
-    const all = st.all.bind(st);
-    st.get = ((...p: Parameters<typeof get>) => {
-      const r = get(...p);
-      return r ? { ...r } : r;
-    }) as typeof st.get;
-    st.all = ((...p: Parameters<typeof all>) => all(...p).map((r) => ({ ...r }))) as typeof st.all;
-    return st;
-  }) as typeof db.prepare;
-  return db;
+/** DATABASE_URL (local dev) wins; Vercel has no DATABASE_URL and uses Turso. */
+function config() {
+  if (process.env.DATABASE_URL) return { url: process.env.DATABASE_URL };
+  if (process.env.TURSO_DATABASE_URL) return { url: process.env.TURSO_DATABASE_URL, authToken: process.env.TURSO_AUTH_TOKEN };
+  if (process.env.VERCEL) throw new Error("TURSO_DATABASE_URL is not set on this deployment");
+  return { url: "file:data/meno.db" };
 }
 
-function open(file: string) {
-  mkdirSync(dirname(file), { recursive: true });
-  const db = plainRows(new DatabaseSync(file));
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
-  migrate(db);
-  return db;
+/** libSQL rows are array-like Row objects; React can only pass plain objects to Client Components. */
+function plain(rs: ResultSet): Row[] {
+  return rs.rows.map((r) => {
+    const o: Row = {};
+    rs.columns.forEach((c, i) => (o[c] = r[i] instanceof ArrayBuffer ? null : r[i]));
+    return o;
+  });
 }
 
-export function migrate(db: DatabaseSync) {
-  const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
-  for (let v = user_version; v < SCHEMA.length; v++) {
-    db.exec("BEGIN");
-    try {
-      db.exec(SCHEMA[v]);
-      db.exec(`PRAGMA user_version = ${v + 1}`);
-      db.exec("COMMIT");
-    } catch (e) {
-      db.exec("ROLLBACK");
-      throw e;
-    }
+export async function all<T = Row>(db: DB, sql: string, args: InArgs = []): Promise<T[]> {
+  return plain(await db.execute({ sql, args })) as T[];
+}
+export async function one<T = Row>(db: DB, sql: string, args: InArgs = []): Promise<T | null> {
+  return ((await all<T>(db, sql, args))[0] ?? null) as T | null;
+}
+export async function run(db: DB, sql: string, args: InArgs = []): Promise<{ changes: number }> {
+  const rs = await db.execute({ sql, args });
+  return { changes: rs.rowsAffected };
+}
+/** Several writes as one atomic transaction (one round trip to Turso). */
+export async function batch(db: DB, stmts: InStatement[]) {
+  if (stmts.length) await db.batch(stmts, "write");
+}
+
+/* ---------------- migrations ---------------- */
+const split = (sql: string) =>
+  sql
+    .split(";")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+export async function migrate(db: DB) {
+  await db.execute("CREATE TABLE IF NOT EXISTS _migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)");
+  const done = await one<{ v: number | null }>(db, "SELECT MAX(version) AS v FROM _migrations");
+  for (let v = done?.v ?? 0; v < SCHEMA.length; v++) {
+    await batch(db, [
+      ...split(SCHEMA[v]).map((sql) => ({ sql, args: [] })),
+      { sql: "INSERT INTO _migrations (version, applied_at) VALUES (?, ?)", args: [v + 1, new Date().toISOString()] },
+    ]);
   }
+  return SCHEMA.length;
 }
 
-/** In-memory database for tests. */
-export function openMemory() {
-  const db = plainRows(new DatabaseSync(":memory:"));
-  db.exec("PRAGMA foreign_keys = ON;");
-  migrate(db);
-  return db;
-}
+/* ---------------- connections ---------------- */
+const g = globalThis as unknown as { __menoDb?: DB; __menoReady?: Promise<unknown> };
 
-const g = globalThis as unknown as { __menoDb?: DatabaseSync };
-export function db(): DatabaseSync {
-  if (!g.__menoDb) g.__menoDb = open(resolve(/*turbopackIgnore: true*/ process.env.DATABASE_PATH || "data/meno.db"));
+/** Shared client, migrated once per server instance. */
+export async function db(): Promise<DB> {
+  if (!g.__menoDb) {
+    const c = createClient(config());
+    if (c.protocol === "file") await c.execute("PRAGMA foreign_keys = ON");
+    g.__menoDb = c;
+  }
+  if (!g.__menoReady) g.__menoReady = migrate(g.__menoDb).catch((e) => {
+    g.__menoReady = undefined;
+    throw e;
+  });
+  await g.__menoReady;
   return g.__menoDb;
 }
 
-export type DB = DatabaseSync;
+/** In-memory database for tests. */
+export async function openMemory(): Promise<DB> {
+  const c = createClient({ url: ":memory:" });
+  await c.execute("PRAGMA foreign_keys = ON");
+  await migrate(c);
+  return c;
+}
 
 export const newId = (prefix = "") => prefix + randomBytes(9).toString("base64url");
 export const nowIso = () => new Date().toISOString();
-
-export function tx<T>(d: DatabaseSync, fn: () => T): T {
-  d.exec("BEGIN");
-  try {
-    const r = fn();
-    d.exec("COMMIT");
-    return r;
-  } catch (e) {
-    d.exec("ROLLBACK");
-    throw e;
-  }
-}

@@ -14,7 +14,7 @@ export const metadata = { title: "Wallet" };
 export default async function WalletPage() {
   const user = await requireUser();
   const bal = await walletBalances(user.wallet_address);
-  const payments = x402Payments(db(), user.id);
+  const payments = await x402Payments((await db()), user.id);
   return (
     <div className="space-y-6">
       <PageIntro>Your Agent Vault wallet on Celo mainnet. It pays only for live fare checks ({usdt(FLIGHTS_X402_PRICE)} each). Flights are paid by your card.</PageIntro>
@@ -40,7 +40,7 @@ export default async function WalletPage() {
       <Card>
         <CardHeader title="x402 payments" sub="One payment per live fare check, each with its Celo transaction" />
         {payments.length === 0 ? (
-          <p className="text-sm text-muted">No x402 payments yet. Live fare checks start in Phase 4, and only after you OK the first one.</p>
+          <p className="text-sm text-muted">No x402 payments yet. Live fare checks are coming soon.</p>
         ) : (
           <ul className="divide-y divide-border">
             {payments.map((p) => (

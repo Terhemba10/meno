@@ -8,7 +8,7 @@ export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const u = await requireUser();
-  const d = db();
+  const d = (await db());
   return (
     <SettingsView
       user={{
@@ -25,9 +25,9 @@ export default async function SettingsPage() {
         llm_provider: u.llm_provider,
         telegram: !!u.telegram_chat_id,
       }}
-      prefs={notificationPrefs(d, u.id)}
+      prefs={await notificationPrefs(d, u.id)}
       setup={await setupState(d, u)}
-      hasSample={hasSample(d, u.id)}
+      hasSample={await hasSample(d, u.id)}
       erc8004Id={process.env.MENO_ERC8004_AGENT_ID || null}
     />
   );

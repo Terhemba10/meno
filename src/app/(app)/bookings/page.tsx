@@ -51,7 +51,7 @@ function BookingRowView({ b, tz }: { b: BookingRow; tz: string }) {
 
 export default async function BookingsPage() {
   const user = await requireUser();
-  const all = listBookings(db(), user.id);
+  const all = await listBookings((await db()), user.id);
   const firstWithItems = TABS.find((t) => all.some((b) => b.status === t.key))?.key ?? "approval";
   return (
     <div>

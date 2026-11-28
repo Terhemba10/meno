@@ -13,7 +13,9 @@ const fmt = (d: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", mo
 
 export default async function TripsPage() {
   const user = await requireUser();
-  const trips = listTrips(db(), user.id);
+  const d = await db();
+  const trips = await listTrips(d, user.id);
+  const extra = await Promise.all(trips.map(async (t) => ({ best: await bestFare(d, user.id, t.id), check: await lastCheck(d, user.id, t.id) })));
   return (
     <div>
       <PageIntro
@@ -35,9 +37,8 @@ export default async function TripsPage() {
         />
       ) : (
         <ul className="grid gap-4 lg:grid-cols-2">
-          {trips.map((t) => {
-            const best = bestFare(db(), user.id, t.id);
-            const check = lastCheck(db(), user.id, t.id);
+          {trips.map((t, i) => {
+            const { best, check } = extra[i];
             return (
               <li key={t.id}>
                 <Card className="h-full">

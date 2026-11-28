@@ -15,7 +15,7 @@ import { skipStepAction } from "../actions";
 type State = "done" | "skipped" | "todo";
 
 /** Steps whose detection is still simulated in this phase (labelled MOCK in their panels). */
-const LATER: Partial<Record<StepKey, string>> = { self: "Phase 6", vault: "Phase 4", card: "Phase 4", login: "Phase 4", telegram: "Phase 5" };
+const LATER: Partial<Record<StepKey, string>> = { self: "soon", vault: "soon", card: "soon", login: "soon", telegram: "soon" };
 
 export function Wizard({
   initial,
@@ -139,7 +139,7 @@ export function Wizard({
               <h2 className="text-xl font-semibold">{step.label}</h2>
               <p className="text-sm text-muted">{step.why}</p>
             </div>
-            {LATER[current] && <MockBadge what={`detection arrives in ${LATER[current]}`} />}
+            {LATER[current] && <MockBadge what="automatic detection coming soon" />}
           </div>
 
           {panels[current]}

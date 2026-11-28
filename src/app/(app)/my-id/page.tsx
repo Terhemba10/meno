@@ -37,7 +37,7 @@ export default async function MyIdPage() {
             </div>
           </dl>
           <div className="mt-4 border-t border-border pt-4">
-            <Button type="button" variant="danger" disabled title="Arrives with the Self integration (Phase 6)">
+            <Button type="button" variant="danger" disabled title="Coming soon with the Self integration">
               <Unlink aria-hidden className="size-4" /> Disconnect Self ID
             </Button>
           </div>

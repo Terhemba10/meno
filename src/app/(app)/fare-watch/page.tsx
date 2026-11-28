@@ -10,16 +10,17 @@ export const metadata = { title: "Fare watch" };
 
 export default async function FareWatchPage() {
   const user = await requireUser();
-  const trips = listTrips(db(), user.id);
+  const d = await db();
+  const trips = await listTrips(d, user.id);
+  const data = await Promise.all(trips.map(async (t) => ({ history: await fareHistory(d, user.id, t.id), fares: await latestFares(d, user.id, t.id) })));
   if (!trips.length)
     return <EmptyState icon={LineChart} title="No fares to show yet" body="Create a trip and Meno starts watching its price. The chart fills in with every check." action={<LinkButton href="/trips/new">Create a trip</LinkButton>} />;
 
   return (
     <div className="space-y-6">
       <PageIntro>The cheapest valid fare per check, by total price with bags and fees. The dashed lines are your budget (USD).</PageIntro>
-      {trips.map((t) => {
-        const history = fareHistory(db(), user.id, t.id);
-        const fares = latestFares(db(), user.id, t.id);
+      {trips.map((t, i) => {
+        const { history, fares } = data[i];
         const cheapestValid = fares.find((f) => f.valid);
         return (
           <Card key={t.id}>

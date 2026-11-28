@@ -18,13 +18,14 @@ export const metadata = { title: "Overview" };
 
 export default async function OverviewPage() {
   const user = await requireUser();
-  const d = db();
+  const d = (await db());
   const [setup, bal] = await Promise.all([setupState(d, user), walletBalances(user.wallet_address)]);
-  const trips = listTrips(d, user.id);
-  const pending = listBookings(d, user.id, "approval");
-  const activity = listActivity(d, user.id, { limit: 5 });
-  const spent = x402SpentToday(d, user.id);
-  const sample = hasSample(d, user.id);
+  const trips = await listTrips(d, user.id);
+  const bests = await Promise.all(trips.map((t) => bestFare(d, user.id, t.id)));
+  const pending = await listBookings(d, user.id, "approval");
+  const activity = await listActivity(d, user.id, { limit: 5 });
+  const spent = await x402SpentToday(d, user.id);
+  const sample = await hasSample(d, user.id);
   const steps = SETUP_STEPS.map((s) => ({ key: s.key, label: s.label, done: setup[s.key] === "done", href: `/get-started?step=${s.key}`, hint: setup[s.key] === "skipped" ? "Skipped for now" : undefined }));
   const allDone = steps.every((s) => s.done);
 
@@ -99,8 +100,8 @@ export default async function OverviewPage() {
             />
           ) : (
             <ul className="divide-y divide-border">
-              {trips.map((t) => {
-                const best = bestFare(d, user.id, t.id);
+              {trips.map((t, i) => {
+                const best = bests[i];
                 const lo = t.min_price * 0.85, span = t.max_price * 1.15 - lo;
                 const pos = (v: number) => `${Math.max(0, Math.min(100, ((v - lo) / span) * 100))}%`;
                 const over = best !== null && best > t.max_price;
@@ -123,7 +124,7 @@ export default async function OverviewPage() {
                     </div>
                     <p className="text-sm text-muted">
                       Best <span className="font-semibold text-fg">{best !== null ? money(best) : "none yet"}</span> · range {money(t.min_price)}–{money(t.max_price)}
-                      {t.currency !== "USD" && <> (shown in USD; {t.currency} with live rates from Phase 4)</>}
+                      {t.currency !== "USD" && <> (shown in USD; {t.currency} with live rates coming soon)</>}
                       {over && <span className="text-bad-fg"> · over your max, not booked</span>}
                     </p>
                   </li>

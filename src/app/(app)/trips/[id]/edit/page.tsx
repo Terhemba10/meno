@@ -10,7 +10,7 @@ export const metadata = { title: "Edit trip" };
 export default async function EditTripPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const { id } = await params;
-  const t = getTrip(db(), user.id, id); // scoped to the user: another user's id is a 404
+  const t = await getTrip((await db()), user.id, id); // scoped to the user: another user's id is a 404
   if (!t) notFound();
   return (
     <TripForm

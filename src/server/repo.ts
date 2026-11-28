@@ -1,11 +1,13 @@
 import "server-only";
-import { newId, nowIso, tx, type DB } from "./db";
+import type { InStatement } from "@libsql/client";
+import { all, batch, newId, nowIso, one, run, type DB } from "./db";
 import type { ActivityKind } from "@/lib/events";
 import type { UserRow } from "./auth/sessions";
 
 /**
  * Data access. EVERY function takes `userId` and filters by it, so one user can never
  * read or change another user's rows (test case 15).
+ * Deletes remove child rows explicitly (Turso doesn't keep PRAGMA foreign_keys across requests).
  */
 
 /* ---------------- activity ---------------- */
@@ -14,31 +16,33 @@ export type ActivityRow = {
   id: string; at: string; kind: ActivityKind; title: string; detail: string; tone: Tone;
   tx_hash: string | null; amount_usdt: number | null; reference: string | null; trip_id: string | null; booking_id: string | null; sample: number;
 };
+export type ActivityInput = {
+  kind: ActivityKind; title: string; detail?: string; tone?: Tone; txHash?: string | null; amountUsdt?: number | null;
+  reference?: string | null; tripId?: string | null; bookingId?: string | null; sample?: boolean; at?: string;
+};
 
-export function logActivity(
-  db: DB,
-  userId: string,
-  a: { kind: ActivityKind; title: string; detail?: string; tone?: Tone; txHash?: string | null; amountUsdt?: number | null; reference?: string | null; tripId?: string | null; bookingId?: string | null; sample?: boolean; at?: string },
-) {
-  const id = newId("a_");
-  db.prepare(
-    `INSERT INTO activity (id, user_id, at, kind, title, detail, tone, tx_hash, amount_usdt, reference, trip_id, booking_id, sample)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, userId, a.at ?? nowIso(), a.kind, a.title, a.detail ?? "", a.tone ?? "idle", a.txHash ?? null, a.amountUsdt ?? null, a.reference ?? null, a.tripId ?? null, a.bookingId ?? null, a.sample ? 1 : 0);
-  return id;
+export function activityStmt(userId: string, a: ActivityInput): InStatement {
+  return {
+    sql: `INSERT INTO activity (id, user_id, at, kind, title, detail, tone, tx_hash, amount_usdt, reference, trip_id, booking_id, sample)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [newId("a_"), userId, a.at ?? nowIso(), a.kind, a.title, a.detail ?? "", a.tone ?? "idle", a.txHash ?? null, a.amountUsdt ?? null, a.reference ?? null, a.tripId ?? null, a.bookingId ?? null, a.sample ? 1 : 0],
+  };
+}
+export async function logActivity(db: DB, userId: string, a: ActivityInput) {
+  await db.execute(activityStmt(userId, a));
 }
 
-export function listActivity(db: DB, userId: string, opts: { limit?: number; q?: string } = {}): ActivityRow[] {
+export async function listActivity(db: DB, userId: string, opts: { limit?: number; q?: string } = {}): Promise<ActivityRow[]> {
   const q = opts.q?.trim();
   if (q) {
     const like = `%${q.replace(/[%_]/g, "")}%`;
-    return db
-      .prepare(
-        `SELECT * FROM activity WHERE user_id = ? AND (tx_hash LIKE ? OR reference LIKE ? OR title LIKE ? OR detail LIKE ?) ORDER BY at DESC LIMIT ?`,
-      )
-      .all(userId, like, like, like, like, opts.limit ?? 200) as ActivityRow[];
+    return all<ActivityRow>(
+      db,
+      "SELECT * FROM activity WHERE user_id = ? AND (tx_hash LIKE ? OR reference LIKE ? OR title LIKE ? OR detail LIKE ?) ORDER BY at DESC LIMIT ?",
+      [userId, like, like, like, like, opts.limit ?? 200],
+    );
   }
-  return db.prepare("SELECT * FROM activity WHERE user_id = ? ORDER BY at DESC LIMIT ?").all(userId, opts.limit ?? 200) as ActivityRow[];
+  return all<ActivityRow>(db, "SELECT * FROM activity WHERE user_id = ? ORDER BY at DESC LIMIT ?", [userId, opts.limit ?? 200]);
 }
 
 /* ---------------- trips ---------------- */
@@ -96,53 +100,63 @@ export function validateTrip(t: TripInput): Record<string, string> {
 }
 export { CURRENCIES, CABINS };
 
-export function createTrip(db: DB, userId: string, t: TripInput, opts: { sample?: boolean } = {}): TripRow {
-  const id = newId("t_");
+/** INSERT statement for a trip (also used inside batches, e.g. sample data). */
+export function tripInsertStmt(userId: string, id: string, t: TripInput, opts: { sample?: boolean; status?: TripRow["status"] } = {}): InStatement {
   const now = nowIso();
-  db.prepare(
-    `INSERT INTO trips (id, user_id, name, from_code, from_city, from_tz, from_airports, to_code, to_city, to_airports, trip_type,
-      date_from, date_to, return_from, return_to, adults, cabin, max_stops, max_layover_h, allow_overnight_change, night_from, night_to,
-      min_price, max_price, currency, passenger_name, sample, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    id, userId, t.name.trim(), t.fromCode, t.fromCity, t.fromTz, JSON.stringify(t.fromAirports), t.toCode, t.toCity, JSON.stringify(t.toAirports),
-    t.tripType, t.dateFrom, t.dateTo, t.tripType === "round" ? t.returnFrom ?? null : null, t.tripType === "round" ? t.returnTo ?? null : null,
-    t.adults, t.cabin, t.maxStops, t.maxLayoverH, t.allowOvernightChange ? 1 : 0, t.nightFrom || null, t.nightTo || null,
-    t.minPrice, t.maxPrice, t.currency, t.passengerName?.trim() || null, opts.sample ? 1 : 0, now, now,
-  );
-  return getTrip(db, userId, id)!;
+  return {
+    sql: `INSERT INTO trips (id, user_id, name, from_code, from_city, from_tz, from_airports, to_code, to_city, to_airports, trip_type,
+           date_from, date_to, return_from, return_to, adults, cabin, max_stops, max_layover_h, allow_overnight_change, night_from, night_to,
+           min_price, max_price, currency, passenger_name, status, sample, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+      id, userId, t.name.trim(), t.fromCode, t.fromCity, t.fromTz, JSON.stringify(t.fromAirports), t.toCode, t.toCity, JSON.stringify(t.toAirports),
+      t.tripType, t.dateFrom, t.dateTo, t.tripType === "round" ? t.returnFrom ?? null : null, t.tripType === "round" ? t.returnTo ?? null : null,
+      t.adults, t.cabin, t.maxStops, t.maxLayoverH, t.allowOvernightChange ? 1 : 0, t.nightFrom || null, t.nightTo || null,
+      t.minPrice, t.maxPrice, t.currency, t.passengerName?.trim() || null, opts.status ?? "watching", opts.sample ? 1 : 0, now, now,
+    ],
+  };
 }
 
-export function updateTrip(db: DB, userId: string, id: string, t: TripInput): TripRow | null {
-  const r = db
-    .prepare(
-      `UPDATE trips SET name=?, from_code=?, from_city=?, from_tz=?, from_airports=?, to_code=?, to_city=?, to_airports=?, trip_type=?,
-        date_from=?, date_to=?, return_from=?, return_to=?, adults=?, cabin=?, max_stops=?, max_layover_h=?, allow_overnight_change=?,
-        night_from=?, night_to=?, min_price=?, max_price=?, currency=?, passenger_name=?, updated_at=?
-       WHERE id = ? AND user_id = ?`,
-    )
-    .run(
+export async function createTrip(db: DB, userId: string, t: TripInput, opts: { sample?: boolean } = {}): Promise<TripRow> {
+  if (t.minPrice >= t.maxPrice) throw new Error("min_price must be below max_price");
+  const id = newId("t_");
+  await db.execute(tripInsertStmt(userId, id, t, opts));
+  return (await getTrip(db, userId, id))!;
+}
+
+export async function updateTrip(db: DB, userId: string, id: string, t: TripInput): Promise<TripRow | null> {
+  const r = await run(
+    db,
+    `UPDATE trips SET name=?, from_code=?, from_city=?, from_tz=?, from_airports=?, to_code=?, to_city=?, to_airports=?, trip_type=?,
+      date_from=?, date_to=?, return_from=?, return_to=?, adults=?, cabin=?, max_stops=?, max_layover_h=?, allow_overnight_change=?,
+      night_from=?, night_to=?, min_price=?, max_price=?, currency=?, passenger_name=?, updated_at=?
+     WHERE id = ? AND user_id = ?`,
+    [
       t.name.trim(), t.fromCode, t.fromCity, t.fromTz, JSON.stringify(t.fromAirports), t.toCode, t.toCity, JSON.stringify(t.toAirports), t.tripType,
       t.dateFrom, t.dateTo, t.tripType === "round" ? t.returnFrom ?? null : null, t.tripType === "round" ? t.returnTo ?? null : null,
       t.adults, t.cabin, t.maxStops, t.maxLayoverH, t.allowOvernightChange ? 1 : 0, t.nightFrom || null, t.nightTo || null,
       t.minPrice, t.maxPrice, t.currency, t.passengerName?.trim() || null, nowIso(), id, userId,
-    );
+    ],
+  );
   return r.changes ? getTrip(db, userId, id) : null;
 }
 
-export function getTrip(db: DB, userId: string, id: string): TripRow | null {
-  return (db.prepare("SELECT * FROM trips WHERE id = ? AND user_id = ?").get(id, userId) as TripRow | undefined) ?? null;
+export const getTrip = (db: DB, userId: string, id: string) => one<TripRow>(db, "SELECT * FROM trips WHERE id = ? AND user_id = ?", [id, userId]);
+export const listTrips = (db: DB, userId: string) => all<TripRow>(db, "SELECT * FROM trips WHERE user_id = ? ORDER BY created_at DESC", [userId]);
+
+export async function setTripPaused(db: DB, userId: string, id: string, paused: boolean) {
+  return (await run(db, "UPDATE trips SET status = ?, updated_at = ? WHERE id = ? AND user_id = ?", [paused ? "paused" : "watching", nowIso(), id, userId])).changes === 1;
 }
-export function listTrips(db: DB, userId: string): TripRow[] {
-  return db.prepare("SELECT * FROM trips WHERE user_id = ? ORDER BY created_at DESC").all(userId) as TripRow[];
-}
-export function setTripPaused(db: DB, userId: string, id: string, paused: boolean) {
-  return db
-    .prepare("UPDATE trips SET status = ?, updated_at = ? WHERE id = ? AND user_id = ?")
-    .run(paused ? "paused" : "watching", nowIso(), id, userId).changes === 1;
-}
-export function deleteTrip(db: DB, userId: string, id: string) {
-  return db.prepare("DELETE FROM trips WHERE id = ? AND user_id = ?").run(id, userId).changes === 1;
+
+export async function deleteTrip(db: DB, userId: string, id: string) {
+  if (!(await getTrip(db, userId, id))) return false;
+  await batch(db, [
+    { sql: "DELETE FROM fares WHERE trip_id = ? AND user_id = ?", args: [id, userId] },
+    { sql: "DELETE FROM bookings WHERE trip_id = ? AND user_id = ?", args: [id, userId] },
+    { sql: "DELETE FROM fare_checks WHERE trip_id = ? AND user_id = ?", args: [id, userId] },
+    { sql: "DELETE FROM trips WHERE id = ? AND user_id = ?", args: [id, userId] },
+  ]);
+  return true;
 }
 
 /* ---------------- fare history ---------------- */
@@ -156,44 +170,38 @@ export type FareRow = {
 };
 
 export function fareHistory(db: DB, userId: string, tripId: string, days = 30) {
-  return db
-    .prepare(
-      `SELECT substr(at, 1, 10) AS day, MIN(cheapest_total_usd) AS usd FROM fare_checks
-       WHERE user_id = ? AND trip_id = ? AND cheapest_total_usd IS NOT NULL AND at > ?
-       GROUP BY day ORDER BY day`,
-    )
-    .all(userId, tripId, new Date(Date.now() - days * 86400_000).toISOString()) as { day: string; usd: number }[];
+  return all<{ day: string; usd: number }>(
+    db,
+    `SELECT substr(at, 1, 10) AS day, MIN(cheapest_total_usd) AS usd FROM fare_checks
+     WHERE user_id = ? AND trip_id = ? AND cheapest_total_usd IS NOT NULL AND at > ?
+     GROUP BY day ORDER BY day`,
+    [userId, tripId, new Date(Date.now() - days * 86400_000).toISOString()],
+  );
 }
-export function latestFares(db: DB, userId: string, tripId: string): FareRow[] {
-  const last = db
-    .prepare("SELECT id FROM fare_checks WHERE user_id = ? AND trip_id = ? AND fares_count > 0 ORDER BY at DESC LIMIT 1")
-    .get(userId, tripId) as { id: string } | undefined;
+export async function latestFares(db: DB, userId: string, tripId: string): Promise<FareRow[]> {
+  const last = await one<{ id: string }>(db, "SELECT id FROM fare_checks WHERE user_id = ? AND trip_id = ? AND fares_count > 0 ORDER BY at DESC LIMIT 1", [userId, tripId]);
   if (!last) return [];
-  return db.prepare("SELECT * FROM fares WHERE user_id = ? AND check_id = ? ORDER BY total_usd").all(userId, last.id) as FareRow[];
+  return all<FareRow>(db, "SELECT * FROM fares WHERE user_id = ? AND check_id = ? ORDER BY total_usd", [userId, last.id]);
 }
-export function lastCheck(db: DB, userId: string, tripId: string): FareCheckRow | null {
-  return (db.prepare("SELECT * FROM fare_checks WHERE user_id = ? AND trip_id = ? ORDER BY at DESC LIMIT 1").get(userId, tripId) as FareCheckRow | undefined) ?? null;
-}
-export function bestFare(db: DB, userId: string, tripId: string): number | null {
-  const r = db
-    .prepare("SELECT cheapest_total_usd AS v FROM fare_checks WHERE user_id = ? AND trip_id = ? AND cheapest_total_usd IS NOT NULL ORDER BY at DESC LIMIT 1")
-    .get(userId, tripId) as { v: number } | undefined;
+export const lastCheck = (db: DB, userId: string, tripId: string) =>
+  one<FareCheckRow>(db, "SELECT * FROM fare_checks WHERE user_id = ? AND trip_id = ? ORDER BY at DESC LIMIT 1", [userId, tripId]);
+export async function bestFare(db: DB, userId: string, tripId: string): Promise<number | null> {
+  const r = await one<{ v: number }>(
+    db,
+    "SELECT cheapest_total_usd AS v FROM fare_checks WHERE user_id = ? AND trip_id = ? AND cheapest_total_usd IS NOT NULL ORDER BY at DESC LIMIT 1",
+    [userId, tripId],
+  );
   return r?.v ?? null;
 }
-/** x402 spend since local midnight (UTC day for now; Phase 4 uses the user's time zone). */
-export function x402SpentToday(db: DB, userId: string): number {
+/** x402 spend since midnight UTC (Phase 4 switches to the user's time zone). */
+export async function x402SpentToday(db: DB, userId: string): Promise<number> {
   const start = new Date();
   start.setUTCHours(0, 0, 0, 0);
-  const r = db
-    .prepare("SELECT COALESCE(SUM(x402_amount), 0) AS s FROM fare_checks WHERE user_id = ? AND sample = 0 AND at >= ?")
-    .get(userId, start.toISOString()) as { s: number };
-  return r.s;
+  const r = await one<{ s: number }>(db, "SELECT COALESCE(SUM(x402_amount), 0) AS s FROM fare_checks WHERE user_id = ? AND sample = 0 AND at >= ?", [userId, start.toISOString()]);
+  return r?.s ?? 0;
 }
-export function x402Payments(db: DB, userId: string, limit = 50): FareCheckRow[] {
-  return db
-    .prepare("SELECT * FROM fare_checks WHERE user_id = ? AND x402_amount > 0 ORDER BY at DESC LIMIT ?")
-    .all(userId, limit) as FareCheckRow[];
-}
+export const x402Payments = (db: DB, userId: string, limit = 50) =>
+  all<FareCheckRow>(db, "SELECT * FROM fare_checks WHERE user_id = ? AND x402_amount > 0 ORDER BY at DESC LIMIT ?", [userId, limit]);
 
 /* ---------------- bookings ---------------- */
 export type BookingRow = {
@@ -201,10 +209,10 @@ export type BookingRow = {
   total_usd: number; status: "prepared" | "approval" | "approved" | "booked" | "blocked" | "denied"; site: string | null; card_label: string | null;
   reference: string | null; reason: string | null; prepared_at: string; approval_deadline: string | null; updated_at: string; sample: number;
 };
-export function listBookings(db: DB, userId: string, status?: BookingRow["status"]): BookingRow[] {
+export function listBookings(db: DB, userId: string, status?: BookingRow["status"]) {
   return status
-    ? (db.prepare("SELECT * FROM bookings WHERE user_id = ? AND status = ? ORDER BY prepared_at DESC").all(userId, status) as BookingRow[])
-    : (db.prepare("SELECT * FROM bookings WHERE user_id = ? ORDER BY prepared_at DESC").all(userId) as BookingRow[]);
+    ? all<BookingRow>(db, "SELECT * FROM bookings WHERE user_id = ? AND status = ? ORDER BY prepared_at DESC", [userId, status])
+    : all<BookingRow>(db, "SELECT * FROM bookings WHERE user_id = ? ORDER BY prepared_at DESC", [userId]);
 }
 
 /* ---------------- notifications ---------------- */
@@ -212,16 +220,19 @@ export type NotificationRow = {
   id: string; channel: "telegram" | "email"; priority: "important" | "routine"; title: string;
   status: "queued" | "sent" | "failed-retrying" | "failed" | "in-summary" | "undeliverable"; created_at: string; sample: number;
 };
-export function listNotifications(db: DB, userId: string, limit = 100): NotificationRow[] {
-  return db.prepare("SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT ?").all(userId, limit) as NotificationRow[];
-}
-export function notificationPrefs(db: DB, userId: string): Record<string, { telegram: boolean; email: boolean }> {
-  const rows = db.prepare("SELECT kind, telegram, email FROM notification_prefs WHERE user_id = ?").all(userId) as { kind: string; telegram: number; email: number }[];
+export const listNotifications = (db: DB, userId: string, limit = 100) =>
+  all<NotificationRow>(db, "SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT ?", [userId, limit]);
+
+export async function notificationPrefs(db: DB, userId: string): Promise<Record<string, { telegram: boolean; email: boolean }>> {
+  const rows = await all<{ kind: string; telegram: number; email: number }>(db, "SELECT kind, telegram, email FROM notification_prefs WHERE user_id = ?", [userId]);
   return Object.fromEntries(rows.map((r) => [r.kind, { telegram: !!r.telegram, email: !!r.email }]));
 }
-export function setNotificationPref(db: DB, userId: string, kind: string, channel: "telegram" | "email", on: boolean) {
-  db.prepare("INSERT INTO notification_prefs (user_id, kind) VALUES (?, ?) ON CONFLICT DO NOTHING").run(userId, kind);
-  db.prepare(`UPDATE notification_prefs SET ${channel === "telegram" ? "telegram" : "email"} = ? WHERE user_id = ? AND kind = ?`).run(on ? 1 : 0, userId, kind);
+export async function setNotificationPref(db: DB, userId: string, kind: string, channel: "telegram" | "email", on: boolean) {
+  const col = channel === "telegram" ? "telegram" : "email";
+  await batch(db, [
+    { sql: "INSERT INTO notification_prefs (user_id, kind) VALUES (?, ?) ON CONFLICT DO NOTHING", args: [userId, kind] },
+    { sql: `UPDATE notification_prefs SET ${col} = ? WHERE user_id = ? AND kind = ?`, args: [on ? 1 : 0, userId, kind] },
+  ]);
 }
 
 /* ---------------- settings ---------------- */
@@ -276,7 +287,7 @@ function isTimeZone(tz: string) {
 }
 
 /** Updates only whitelisted, validated fields. Returns the names of rejected fields. */
-export function updateSettings(db: DB, userId: string, patch: Record<string, unknown>): string[] {
+export async function updateSettings(db: DB, userId: string, patch: Record<string, unknown>): Promise<string[]> {
   const rejected: string[] = [];
   const sets: string[] = [];
   const vals: (string | number | null)[] = [];
@@ -290,28 +301,44 @@ export function updateSettings(db: DB, userId: string, patch: Record<string, unk
     sets.push(`${k} = ?`);
     vals.push(v as string | number | null);
   }
-  if (sets.length) db.prepare(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`).run(...vals, userId);
+  if (sets.length) await run(db, `UPDATE users SET ${sets.join(", ")} WHERE id = ?`, [...vals, userId]);
   return rejected;
 }
 
-export function getUser(db: DB, userId: string): UserRow | null {
-  return (db.prepare("SELECT * FROM users WHERE id = ?").get(userId) as UserRow | undefined) ?? null;
-}
+export const getUser = (db: DB, userId: string) => one<UserRow>(db, "SELECT * FROM users WHERE id = ?", [userId]);
 
 /* ---------------- sample data (clearly labelled) ---------------- */
-export function hasSample(db: DB, userId: string) {
-  return !!db.prepare("SELECT 1 FROM trips WHERE user_id = ? AND sample = 1 LIMIT 1").get(userId);
+export async function hasSample(db: DB, userId: string) {
+  return !!(await one(db, "SELECT 1 AS x FROM trips WHERE user_id = ? AND sample = 1 LIMIT 1", [userId]));
 }
-export function removeSample(db: DB, userId: string) {
-  tx(db, () => {
-    for (const t of ["notifications", "activity", "bookings", "fare_checks", "trips"]) db.prepare(`DELETE FROM ${t} WHERE user_id = ? AND sample = 1`).run(userId);
-  });
+export async function removeSample(db: DB, userId: string) {
+  await batch(
+    db,
+    ["notifications", "activity", "fares", "bookings", "fare_checks", "trips"].map((t) =>
+      t === "fares"
+        ? { sql: "DELETE FROM fares WHERE user_id = ? AND trip_id IN (SELECT id FROM trips WHERE user_id = ? AND sample = 1)", args: [userId, userId] }
+        : { sql: `DELETE FROM ${t} WHERE user_id = ? AND sample = 1`, args: [userId] },
+    ),
+  );
 }
 
 /* ---------------- shell counters ---------------- */
-export function shellCounts(db: DB, userId: string) {
-  const approvals = (db.prepare("SELECT COUNT(*) AS n FROM bookings WHERE user_id = ? AND status = 'approval'").get(userId) as { n: number }).n;
+export async function shellCounts(db: DB, userId: string) {
   const since = new Date(Date.now() - 86400_000).toISOString();
-  const unread = (db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND priority = 'important' AND created_at > ?").get(userId, since) as { n: number }).n;
-  return { approvals, unread };
+  const [a, n] = await Promise.all([
+    one<{ n: number }>(db, "SELECT COUNT(*) AS n FROM bookings WHERE user_id = ? AND status = 'approval'", [userId]),
+    one<{ n: number }>(db, "SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND priority = 'important' AND created_at > ?", [userId, since]),
+  ]);
+  return { approvals: a?.n ?? 0, unread: n?.n ?? 0 };
+}
+
+/* ---------------- onboarding ---------------- */
+export async function setSkipped(db: DB, userId: string, skippedJson: string) {
+  await run(db, "UPDATE users SET onboarding_skipped = ? WHERE id = ?", [skippedJson, userId]);
+}
+export async function countRealTrips(db: DB, userId: string) {
+  return (await one<{ n: number }>(db, "SELECT COUNT(*) AS n FROM trips WHERE user_id = ? AND sample = 0", [userId]))?.n ?? 0;
+}
+export async function maxUsdTripPrice(db: DB, userId: string) {
+  return (await one<{ m: number | null }>(db, "SELECT MAX(max_price) AS m FROM trips WHERE user_id = ? AND sample = 0 AND currency = 'USD'", [userId]))?.m ?? null;
 }

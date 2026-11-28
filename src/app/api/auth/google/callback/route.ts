@@ -21,11 +21,11 @@ export async function GET(req: NextRequest) {
   const g = await exchange(code, verifier).catch(() => null);
   if (!g) return fail("google-failed");
 
-  const [user, isNew] = upsertUser(db(), g.email, { name: g.name, googleSub: g.sub });
+  const [user, isNew] = await upsertUser((await db()), g.email, { name: g.name, googleSub: g.sub });
   if (user.google_sub && user.google_sub !== g.sub) return fail("google-failed");
   const ua = req.headers.get("user-agent");
   await startSession(user.id, ua);
-  logActivity(db(), user.id, {
+  await logActivity((await db()), user.id, {
     kind: "account_new_signin",
     title: isNew ? "Account created" : "New sign-in",
     detail: `Signed in with Google${ua ? ` · ${describeAgent(ua)}` : ""}`,
