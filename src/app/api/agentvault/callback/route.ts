@@ -23,7 +23,10 @@ export async function GET(req: NextRequest) {
     const fresh = await import("@/server/repo").then((m) => m.getUser(d, user.id));
     const s = await detect(d, fresh!);
     await logActivity(d, user.id, { kind: "av_signin", title: "Agent Vault connected", detail: s.accessChosen ? "Meno can now see placeholders for your card, logins and wallet." : "Next: choose what Meno may use in Agent Vault (Connected apps).", tone: "watch" });
-    return done(s.accessChosen ? "ok=1" : "ok=1&access=pending");
+    if (s.accessChosen) return done("ok=1");
+    // straight to Agent Vault's "choose what Meno may use" page for THIS connection (not the dashboard home)
+    if (s.accessUrl) return NextResponse.redirect(s.accessUrl, { headers: { "Cache-Control": "no-store" } });
+    return done("ok=1&access=pending");
   } catch (e) {
     return done(`error=${encodeURIComponent((e as Error).message.slice(0, 160))}`);
   }

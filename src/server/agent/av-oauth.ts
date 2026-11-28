@@ -98,7 +98,12 @@ export async function accessToken(db: DB, user: UserRow): Promise<string | null>
   }
 }
 
-export type AvStatus = { connected: boolean; accessChosen: boolean; card: string | null; login: string | null; wallet: boolean; note?: string };
+export type AvStatus = { connected: boolean; accessChosen: boolean; card: string | null; login: string | null; wallet: boolean; note?: string; accessUrl?: string };
+
+/** Agent Vault names the exact page where the owner chooses what this connection may use. */
+export function accessUrlFrom(text: string): string | undefined {
+  return text.match(/https:\/\/app\.agentvault\.io\/dashboard\/connected-apps\?connection=[A-Za-z0-9_-]+/)?.[0];
+}
 
 /**
  * Read-only detection via get_token_catalog: is access chosen, is there a card, a booking.com login
@@ -116,7 +121,8 @@ export async function detect(db: DB, user: UserRow): Promise<AvStatus> {
     return { connected: true, accessChosen: true, card, login, wallet: !!wallet, note: cat.walletNote ?? undefined };
   } catch (e) {
     const msg = (e as Error).message;
-    if (/access_not_chosen/.test(msg)) return { connected: true, accessChosen: false, card: null, login: null, wallet: false, note: "Choose what Meno may use in Agent Vault (Connected apps)." };
+    if (/access_not_chosen/.test(msg))
+      return { connected: true, accessChosen: false, card: null, login: null, wallet: false, accessUrl: accessUrlFrom(msg), note: "One more step: choose what Meno may use in Agent Vault." };
     return { connected: true, accessChosen: false, card: null, login: null, wallet: false, note: msg.slice(0, 200) };
   }
 }

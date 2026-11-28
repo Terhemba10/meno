@@ -53,7 +53,7 @@ async function callTool(accessToken: string, name: string, args: Record<string, 
     } catch {
       /* status-line text */
     }
-    if (r.isError) throw new Error(`${name}: ${text.slice(0, 300)}`);
+    if (r.isError) throw new Error(`${name}: ${text.slice(0, 400)}`);
     return { text, json };
   } finally {
     await client.close().catch(() => {});
@@ -61,6 +61,14 @@ async function callTool(accessToken: string, name: string, args: Record<string, 
 }
 
 /** Parses Agent Vault's "key=value key=value" status lines (e.g. "status=pending waiting_on_owner=true wait=w_… reason=over_threshold"). */
+const safeJson = (s: string) => {
+  try {
+    return JSON.parse(s) as unknown;
+  } catch {
+    return null;
+  }
+};
+
 export function parseStatusLine(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const m of text.matchAll(/(\w+)=("[^"]*"|\S+)/g)) out[m[1]] = m[2].replace(/^"|"$/g, "");
@@ -82,43 +90,55 @@ export function liveAgentVault(accessToken: string): AgentVault {
     mode: "live",
     async catalog(url) {
       const r = await callTool(accessToken, "get_token_catalog", url ? { url } : {});
+      // e.g. "status=error code=access_not_chosen … https://app.agentvault.io/dashboard/connected-apps?connection=…"
+      if (!r.json && /status=error/.test(r.text)) throw new Error(r.text.slice(0, 400));
       return (r.json ?? { cards: [], logins: [], wallets: [] }) as Catalog;
     },
     async payRequest(a) {
       if (process.env.LIVE_X402 !== "1") throw new Error("Real x402 payments are switched off (LIVE_X402). Owner approval required.");
-      const r = await callTool(accessToken, "pay_request", {
-        card: a.walletHandle,
-        url: a.url,
-        method: a.method,
-        body: a.body === undefined ? undefined : JSON.stringify(a.body),
-        contentType: "application/json",
-        maxAmount: a.maxAmount,
-        idempotencyKey: a.idempotencyKey,
-      });
-      const j = (r.json ?? {}) as { status?: number; body?: unknown; amount?: string | number; token?: string; txHash?: string; transaction?: string };
-      const s = parseStatusLine(r.text);
+      // schema (tools/list): card, url, method, body (object or string), contentType, maxAmount, token?, idempotencyKey (only to re-check an earlier payment)
+      const r = await callTool(accessToken, "pay_request", { card: a.walletHandle, url: a.url, method: a.method, body: a.body, maxAmount: a.maxAmount });
+      let text = r.text;
+      let s = parseStatusLine(text);
+      if (s.status === "pending" && s.wait) {
+        // a wallet payment waiting for the owner's approval in Agent Vault (only if their card asks for it)
+        text = (await callTool(accessToken, "get_pending_result", { wait: s.wait })).text;
+        s = parseStatusLine(text);
+      }
+      if (s.status === "error" || /status=error/.test(text)) throw new Error(text.split("\n")[0].slice(0, 200));
+      const j = (r.json ?? safeJson(text.slice(text.indexOf("{")))) as { status?: number; body?: unknown; amount?: string | number; token?: string; txHash?: string; transaction?: string } | null;
       return {
-        status: Number(j.status ?? s.status ?? 200),
-        body: j.body ?? r.json,
-        amount: Number(j.amount ?? s.amount ?? a.maxAmount),
-        token: String(j.token ?? s.token ?? "USDT"),
-        txHash: (j.txHash ?? j.transaction ?? s.tx ?? s.txHash ?? null) as string | null,
+        status: Number(j?.status ?? s.http ?? 200),
+        body: j?.body ?? j,
+        amount: Number(j?.amount ?? s.amount ?? s.paid ?? a.maxAmount),
+        token: String(j?.token ?? s.token ?? "USDT"),
+        txHash: (j?.txHash ?? j?.transaction ?? s.tx ?? s.txHash ?? s.transaction ?? null) as string | null,
       };
     },
     async signIn(a) {
       if (!fillsAllowed()) throw new Error("Real Agent Vault sign-ins are switched off (LIVE_AGENTVAULT_FILLS). Owner approval required.");
+      // booking.com signs in in two steps (email, then password); selectors are confirmed on the first live run (Phase 7)
       const open = parseStatusLine((await callTool(accessToken, "open_page", { url: a.loginUrl })).text);
       const session = open.session ?? "";
-      const r = await callTool(accessToken, "fill_login", {
-        session,
-        usernameToken: a.login.tokens.username ?? a.login.tokens.email,
-        passwordToken: a.login.tokens.password,
-      });
-      return { session, ok: !/error|failed/i.test(r.text), detail: r.text.slice(0, 200) };
+      const user = a.login.tokens.email ?? a.login.tokens.username;
+      await callTool(accessToken, "fill_login", { session, usernameSelector: "input[name=\"username\"], input[type=\"email\"]", usernameToken: user });
+      await callTool(accessToken, "click", { session, selector: "button[type=\"submit\"]" });
+      const r = await callTool(accessToken, "fill_login", { session, passwordSelector: "input[name=\"password\"], input[type=\"password\"]", passwordToken: a.login.tokens.password });
+      await callTool(accessToken, "click", { session, selector: "button[type=\"submit\"]" });
+      return { session, ok: !/status=error/.test(r.text), detail: r.text.split("\n")[0].slice(0, 200) };
     },
     async checkout(a) {
       if (!fillsAllowed()) throw new Error("Real Agent Vault card fills are switched off (LIVE_AGENTVAULT_FILLS). Owner approval required.");
-      const r = await callTool(accessToken, "fill_checkout", { session: a.session, cardNumberToken: a.card.number, cvvToken: a.card.cvv });
+      // fields: [{ selector, value: <token> }]; Agent Vault checks the total it reads off the page against the limits
+      const r = await callTool(accessToken, "fill_checkout", {
+        session: a.session,
+        amount: a.amountUsd,
+        currency: "USD",
+        fields: [
+          { selector: "input[autocomplete=\"cc-number\"]", value: a.card.number },
+          { selector: "input[autocomplete=\"cc-csc\"]", value: a.card.cvv },
+        ],
+      });
       return toOutcome(r.text);
     },
     async pending(wait) {

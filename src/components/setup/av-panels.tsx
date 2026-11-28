@@ -12,7 +12,7 @@ import { DoneLine, Steps } from "./panels";
 import { AGENT_VAULT_DASHBOARD } from "@/lib/setup-steps";
 import { updateSettingsAction } from "@/app/(app)/actions";
 
-type Status = { connected: boolean; accessChosen: boolean; card: string | null; login: string | null; wallet: boolean; note?: string; error?: string };
+type Status = { connected: boolean; accessChosen: boolean; card: string | null; login: string | null; wallet: boolean; note?: string; error?: string; accessUrl?: string };
 
 function popup(url: string) {
   window.open(url, "agentvault", "popup,width=520,height=780");
@@ -70,9 +70,9 @@ export function VaultPanel({ connected, accessChosen }: { connected: boolean; ac
     <div className="space-y-4">
       <Steps
         items={[
-          "Click Connect. Agent Vault opens in a small window. Sign in or create a free account there.",
-          <>Agent Vault asks what Meno may use: turn on your card, your booking.com login and <strong>Pay from the agent wallet</strong> (Connected apps).</>,
-          "Close the window. Meno notices by itself.",
+          "Click Connect. The Agent Vault sign-in page opens in a small window. Sign in there (Meno never sees your password).",
+          <>Agent Vault then shows what Meno may use: turn on your card, your booking.com login and <strong>Pay from the agent wallet</strong>, and save.</>,
+          "Close the window. This step turns ✓ by itself.",
         ]}
       />
       <Button
@@ -88,9 +88,12 @@ export function VaultPanel({ connected, accessChosen }: { connected: boolean; ac
         <>
           {(s?.connected ?? connected) && !chosen && (
             <div className="space-y-2 rounded-lg bg-wait-bg p-3 text-sm text-wait-fg">
-              <p>Signed in. Now choose what Meno may use in Agent Vault → Connected apps.</p>
-              <Button type="button" variant="secondary" onClick={() => popup(AGENT_VAULT_DASHBOARD)}>
-                Open Connected apps <ExternalLink aria-hidden className="size-4" />
+              <p>
+                Signed in ✓. One more step in Agent Vault: choose what Meno may use. Turn on your card, your booking.com login and <strong>Pay from the agent wallet</strong>,
+                then save and close that window.
+              </p>
+              <Button type="button" variant="secondary" disabled={!s?.accessUrl} onClick={() => s?.accessUrl && popup(s.accessUrl)}>
+                {s?.accessUrl ? "Choose what Meno may use" : "Checking…"} <ExternalLink aria-hidden className="size-4" />
               </Button>
             </div>
           )}
