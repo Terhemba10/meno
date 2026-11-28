@@ -6,7 +6,8 @@ import { usePathname } from "next/navigation";
 import { Bell, Menu, RefreshCw, X } from "lucide-react";
 import { Sidebar, type ProfileInfo } from "./sidebar";
 import { ThemeAccountSync, ThemeToggle } from "@/components/theme";
-import { saveThemeAction, updateSettingsAction } from "@/app/(app)/actions";
+import { checkFaresNowAction, saveThemeAction, updateSettingsAction } from "@/app/(app)/actions";
+import { useRouter } from "next/navigation";
 import { titleFor } from "@/lib/nav";
 import { SiteFooter } from "@/components/site-footer";
 import type { MenoState } from "@/components/logo";
@@ -54,14 +55,17 @@ export function AppShell({
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  const router = useRouter();
   function checkNow() {
-    // The real agent loop (paid x402 check, capped, with your OK) arrives in Phase 4.
     setChecking(true);
     setMsg("");
-    setTimeout(() => {
-      setChecking(false);
-      setMsg("Coming soon: live fare checks. No paid call was made.");
-    }, 600);
+    checkFaresNowAction()
+      .then((r) => setMsg(`${r.mode === "mock" ? "MOCK run (no payment made): " : ""}${r.summary}`))
+      .catch(() => setMsg("Couldn't run the check. Try again in a minute."))
+      .finally(() => {
+        setChecking(false);
+        router.refresh();
+      });
   }
 
   const title = titleFor(pathname);

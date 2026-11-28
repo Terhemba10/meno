@@ -24,9 +24,25 @@ export async function POST(req: Request) {
   if (process.env.SCHEDULER_ENABLED !== "1") {
     return NextResponse.json({ ok: true, ran: false, reason: "Scheduler is off. Live fare checks are coming soon." });
   }
-  // Phase 4: pick due trips (per user check interval, daily x402 cap, paused users skipped),
-  // run the agent loop for a small batch, and return a summary.
-  return NextResponse.json({ ok: true, ran: false, reason: "Agent loop not built yet." });
+  // due users: not paused, with at least one active trip not checked within their interval; a small batch per call
+  const { db, all } = await import("@/server/db");
+  const { startRun } = await import("@/server/agent/runner");
+  const d = await db();
+  const users = await all<import("@/server/auth/sessions").UserRow>(
+    d,
+    `SELECT u.* FROM users u WHERE u.paused = 0 AND EXISTS (
+       SELECT 1 FROM trips t WHERE t.user_id = u.id AND t.sample = 0 AND t.status != 'paused'
+       AND (t.last_checked_at IS NULL OR t.last_checked_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || u.check_interval_h || ' hours')))
+     ORDER BY u.id LIMIT 5`,
+  );
+  const started = Date.now();
+  const results: { user: string; summary: string }[] = [];
+  for (const u of users) {
+    if (Date.now() - started > 40_000) break;
+    const r = await startRun(d, u, { trigger: "cron", budgetMs: Math.max(5_000, 45_000 - (Date.now() - started)) });
+    results.push({ user: u.id.slice(0, 6), summary: r.summary });
+  }
+  return NextResponse.json({ ok: true, ran: true, users: results.length, results });
 }
 
 export function GET() {

@@ -13,13 +13,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, Smartphone } from "lucide-react";
 import { Button, MockBadge } from "@/components/ui";
 import { Field, Select } from "@/components/forms";
-import { AGENT_VAULT_DASHBOARD } from "@/lib/setup-steps";
 
 export type PanelProps = { done: boolean; onDone: () => void };
-
-function openPopup(url: string, name: string) {
-  window.open(url, name, "popup,width=520,height=780,noopener=no");
-}
 
 export function Steps({ items }: { items: ReactNode[] }) {
   return (
@@ -149,135 +144,6 @@ export function SelfPanel({ done, onDone }: PanelProps) {
             <Simulate onClick={onDone} label="Simulate Self verified" />
           </div>
         </div>
-      )}
-    </div>
-  );
-}
-
-/* ---------- 3. Agent Vault connection ---------- */
-export function VaultPanel({ done, onDone }: PanelProps) {
-  const [stage, setStage] = useState<"start" | "signing" | "access">("start");
-  if (done) return <DoneLine>Agent Vault connected. Meno can see placeholders only.</DoneLine>;
-  return (
-    <div className="space-y-4">
-      <Steps
-        items={[
-          "Click Connect. Agent Vault opens in a small window. Sign in or create a free account there.",
-          <>Agent Vault then asks what Meno may use. Turn on your card, your booking-site login and <strong>Pay from the agent wallet</strong>.</>,
-          "Close the window. Meno notices by itself.",
-        ]}
-      />
-      {stage === "start" && (
-        <Button
-          type="button"
-          onClick={() => {
-            setStage("signing");
-            // MOCK: Phase 4 starts Agent Vault's OAuth (PKCE) flow here
-          }}
-        >
-          <ExternalLink aria-hidden className="size-4" /> Connect Agent Vault
-        </Button>
-      )}
-      {stage === "signing" && (
-        <>
-          <Waiting>Waiting for you to sign in to Agent Vault…</Waiting>
-          <Simulate onClick={() => setStage("access")} label="Simulate signed in" />
-        </>
-      )}
-      {stage === "access" && (
-        <>
-          <Waiting>Signed in. Waiting for you to choose what Meno may use (Connected apps)…</Waiting>
-          <Button type="button" variant="secondary" onClick={() => openPopup(AGENT_VAULT_DASHBOARD, "agentvault")}>
-            Open Connected apps <ExternalLink aria-hidden className="size-4" />
-          </Button>
-          <Simulate onClick={onDone} label="Simulate access chosen" />
-        </>
-      )}
-    </div>
-  );
-}
-
-/* ---------- 4. Card + limits ---------- */
-export function CardPanel({ done, onDone, tripMax = 1200 }: PanelProps & { tripMax?: number }) {
-  const [opened, setOpened] = useState(false);
-  const [limitsConfirmed, setLimitsConfirmed] = useState(false);
-  const [cardSeen, setCardSeen] = useState(false);
-  if (done) return <DoneLine>Card saved in Agent Vault (shown to Meno as AV-CARD-1 · Visa ••••). Limits set.</DoneLine>;
-  return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <div className="space-y-4">
-        <p className="rounded-lg bg-accent-soft p-3 text-sm text-accent-soft-fg">
-          Meno has no card form and never receives your card number or CVV. You type them into Agent Vault only.
-        </p>
-        <Steps
-          items={[
-            <>In Agent Vault, go to <strong>Vault → Cards</strong> and click <strong>Add card</strong>.</>,
-            <>Then <strong>Workspace → Agent cards</strong>: set the limits below on the agent card Meno uses.</>,
-            "Come back here. Meno checks for the card by itself.",
-          ]}
-        />
-        <Button type="button" onClick={() => (openPopup(AGENT_VAULT_DASHBOARD, "agentvault"), setOpened(true))}>
-          Open Agent Vault Cards <ExternalLink aria-hidden className="size-4" />
-        </Button>
-        {opened && !cardSeen && (
-          <>
-            <Waiting>Looking for a card in Agent Vault…</Waiting>
-            <Simulate onClick={() => setCardSeen(true)} label="Simulate card found" />
-          </>
-        )}
-        {cardSeen && <DoneLine>Card found: AV-CARD-1 · Visa ••••</DoneLine>}
-      </div>
-      <div className="rounded-xl border border-border p-4">
-        <p className="text-sm font-semibold">Suggested limits</p>
-        <dl className="mt-3 space-y-3 text-sm">
-          <div>
-            <dt className="font-medium">Per transaction: your trip&apos;s max price (${tripMax.toLocaleString("en-US")})</dt>
-            <dd className="text-muted">Nothing above your own budget can ever be paid, even if something goes wrong.</dd>
-          </div>
-          <div>
-            <dt className="font-medium">Require confirmation above: $20</dt>
-            <dd className="text-muted">Every flight then waits for your yes in Agent Vault. Meno can never pay a ticket without you.</dd>
-          </div>
-          <div>
-            <dt className="font-medium">Practice mode: per transaction $40</dt>
-            <dd className="text-muted">While testing, every real fare gets blocked, so you can see the block safely.</dd>
-          </div>
-        </dl>
-        <label className="mt-4 flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1 size-4 accent-[var(--accent)]" checked={limitsConfirmed} onChange={(e) => setLimitsConfirmed(e.target.checked)} />
-          I&apos;ve set my limits in Agent Vault
-        </label>
-        <p className="mt-1 text-sm text-muted">Then record the values on <a href="/spending-rules" className="font-medium text-accent underline">Spending rules</a> so Meno can show them.</p>
-        <p className="mt-1 text-sm text-muted">Agent Vault doesn&apos;t let apps read limits, so you confirm this step yourself. Agent Vault still enforces your limits on every payment.</p>
-        <Button type="button" className="mt-4" disabled={!cardSeen || !limitsConfirmed} onClick={onDone}>
-          Done
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-/* ---------- 5. Booking-site login ---------- */
-export function LoginPanel({ done, onDone }: PanelProps) {
-  const [opened, setOpened] = useState(false);
-  if (done) return <DoneLine>booking.com login saved in Agent Vault (label “booking”). Meno sees placeholders only.</DoneLine>;
-  return (
-    <div className="space-y-4">
-      <Steps
-        items={[
-          <>In Agent Vault, open <strong>Vault → Logins</strong> and click <strong>Add login</strong>.</>,
-          <>Website: <span className="font-mono">booking.com</span>. Enter your Booking.com email and password there, never in Meno.</>,
-          "Come back here. Meno checks for the login by itself.",
-        ]}
-      />
-      <Button type="button" onClick={() => (openPopup(AGENT_VAULT_DASHBOARD, "agentvault"), setOpened(true))}>
-        Open Agent Vault Logins <ExternalLink aria-hidden className="size-4" />
-      </Button>
-      {opened && (
-        <>
-          <Waiting>Looking for a booking.com login…</Waiting>
-          <Simulate onClick={onDone} label="Simulate login found" />
-        </>
       )}
     </div>
   );

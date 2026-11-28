@@ -165,3 +165,31 @@ export async function deleteAccountAction(confirm: string) {
   await endSession();
   redirect("/sign-in?error=account-deleted");
 }
+
+/* ---------------- agent ---------------- */
+
+/** "Check fares now": one agent run for the signed-in user (MOCK unless the owner switched live mode on). */
+export async function checkFaresNowAction(): Promise<{ ok: boolean; summary: string; mode: string }> {
+  const user = await requireUser();
+  const { startRun, modeFor } = await import("@/server/agent/runner");
+  const r = await startRun(await db(), user, { trigger: "manual", budgetMs: 50_000 });
+  revalidatePath("/", "layout");
+  return { ok: true, summary: r.summary, mode: modeFor(user) };
+}
+
+/** MOCK only: simulate the owner's answer in Agent Vault for a MOCK booking (no real payment exists). */
+export async function simulateApprovalAction(bookingId: string, answer: "approve" | "deny") {
+  const user = await requireUser();
+  const d = await db();
+  const b = await (await import("@/server/db")).one<import("@/server/repo").BookingRow & { mock: number }>(d, "SELECT * FROM bookings WHERE id = ? AND user_id = ? AND status = 'approval'", [bookingId, user.id]);
+  if (!b || !b.mock) return; // never for a real booking
+  const { applyOutcome } = await import("@/server/agent/engine");
+  const { recordedAgentVault } = await import("@/server/agent/agentvault");
+  const { newId } = await import("@/server/db");
+  const ctx = {
+    db: d, user, mode: "mock" as const, llm: null, rates: {}, runId: newId("run_"), trigger: "manual" as const, deadline: Date.now() + 20_000, steps: [], trips: new Map(),
+    av: recordedAgentVault({ limits: { perTransaction: null, confirmAbove: null } }), appUrl: process.env.APP_URL ?? "",
+  };
+  await applyOutcome(ctx, b, answer === "approve" ? { kind: "success", reference: `MOCK-${b.id.slice(-6).toUpperCase()}` } : { kind: "denied" });
+  revalidatePath("/", "layout");
+}

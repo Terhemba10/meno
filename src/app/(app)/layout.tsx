@@ -26,3 +26,4 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     </AppShell>
   );
 }
+export const maxDuration = 60; // "Check fares now" runs the agent inside this segment

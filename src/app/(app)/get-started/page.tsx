@@ -24,6 +24,7 @@ export default async function GetStartedPage({ searchParams }: { searchParams: P
       wallet={user.wallet_address}
       balances={balances}
       tripMax={maxTrip.m}
+      av={{ connected: !!user.av_access_token_enc, accessChosen: !!user.av_connected, card: user.av_card_label, login: user.av_login_label, limitsConfirmed: !!user.av_limits_confirmed }}
     />
   );
 }

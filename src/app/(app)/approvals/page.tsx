@@ -6,6 +6,8 @@ import { db } from "@/server/db";
 import { listBookings } from "@/server/repo";
 import { dateOnly, money, timeOnly } from "@/lib/format";
 import { AGENT_VAULT_DASHBOARD } from "@/lib/setup-steps";
+import { MockAnswer } from "./mock-answer";
+import { LiveRefresh } from "@/components/live-refresh";
 
 export const metadata = { title: "Approvals" };
 
@@ -16,6 +18,7 @@ export default async function ApprovalsPage() {
   const pending = await listBookings((await db()), user.id, "approval");
   return (
     <div>
+      <LiveRefresh />
       <PageIntro>Meno prepared these up to the payment step. Approving in Agent Vault is the payment. Meno never sees your card.</PageIntro>
 
       {pending.length === 0 ? (
@@ -63,6 +66,7 @@ export default async function ApprovalsPage() {
                   <ShieldCheck aria-hidden className="size-5" /> Approve in Agent Vault <ExternalLink aria-hidden className="size-4" />
                 </a>
                 <p className="mt-2 text-center text-sm text-muted">You can deny it there too. If you deny it, Meno stops and books nothing.</p>
+                {(b as typeof b & { mock?: number }).mock ? <MockAnswer bookingId={b.id} /> : null}
               </Card>
             </li>
           ))}

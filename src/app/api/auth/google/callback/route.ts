@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+export const dynamic = "force-dynamic"; // never cache auth redirects
 import { exchange, googleConfigured } from "@/server/auth/google";
 import { db } from "@/server/db";
 import { upsertUser } from "@/server/auth/sessions";

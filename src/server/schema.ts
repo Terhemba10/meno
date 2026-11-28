@@ -179,4 +179,37 @@ export const SCHEMA: string[] = [
   ALTER TABLE users ADD COLUMN av_x402_weekly REAL;
   ALTER TABLE users ADD COLUMN av_x402_monthly REAL;
   `,
+  // v3: agent loop (Phase 4): MOCK labelling, Agent Vault connection (tokens encrypted), runs, app settings
+  `
+  ALTER TABLE activity ADD COLUMN mock INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE fare_checks ADD COLUMN mock INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE bookings ADD COLUMN mock INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE notifications ADD COLUMN mock INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE notifications ADD COLUMN payload TEXT;
+  ALTER TABLE notifications ADD COLUMN next_attempt_at TEXT;
+  ALTER TABLE bookings ADD COLUMN rechecked_at TEXT;
+  ALTER TABLE bookings ADD COLUMN av_session TEXT;
+  ALTER TABLE bookings ADD COLUMN av_wait TEXT;
+  ALTER TABLE fare_checks ADD COLUMN search_date TEXT;
+  ALTER TABLE fare_checks ADD COLUMN run_id TEXT;
+  ALTER TABLE trips ADD COLUMN last_checked_at TEXT;
+  ALTER TABLE users ADD COLUMN av_access_token_enc TEXT;
+  ALTER TABLE users ADD COLUMN av_refresh_token_enc TEXT;
+  ALTER TABLE users ADD COLUMN av_token_expires_at TEXT;
+  ALTER TABLE users ADD COLUMN av_wallet_handle TEXT;
+  ALTER TABLE users ADD COLUMN av_oauth_state TEXT;
+  CREATE TABLE agent_runs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    trigger TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    status TEXT NOT NULL DEFAULT running,
+    summary TEXT,
+    steps TEXT NOT NULL DEFAULT []
+  );
+  CREATE INDEX agent_runs_user ON agent_runs(user_id, started_at);
+  CREATE TABLE app_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)
+  `,
 ];

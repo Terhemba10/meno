@@ -1,0 +1,143 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { FLIGHTS_X402_PRICE, FLIGHTS_X402_URL } from "@/lib/celo";
+import { localToUtc, type Fare, type Layover } from "./rules";
+import type { AgentVault } from "./agentvault";
+
+export type FareQuery = { origin: string; destination: string; date: string; adults: number; cabin: string; originTz: string };
+export type FareResult = { fares: Fare[]; paid: { amount: number; token: string; txHash: string | null }; mock: boolean; rawCount: number };
+
+/**
+ * Live: one x402 payment per search via Agent Vault's pay_request (Buy flight search, 0.023 USD₮).
+ * The response is normalised defensively; Phase 7 confirms the exact shape on the first real call.
+ */
+export async function liveSearch(av: AgentVault, walletHandle: string, q: FareQuery, key: string): Promise<FareResult> {
+  const pay = await av.payRequest({
+    url: FLIGHTS_X402_URL,
+    method: "POST",
+    body: { origin: q.origin, destination: q.destination, date: q.date, adults: q.adults, cabin: q.cabin.toLowerCase() },
+    maxAmount: (FLIGHTS_X402_PRICE + 0.002).toFixed(3),
+    walletHandle,
+    idempotencyKey: key,
+  });
+  if (pay.status >= 400) throw new Error(`Fare service answered ${pay.status}`);
+  const fares = normalizeFares(pay.body, q.originTz);
+  return { fares, paid: { amount: pay.amount, token: pay.token, txHash: pay.txHash }, mock: false, rawCount: fares.length };
+}
+
+/* ---------- normaliser: accepts common flight-offer shapes ---------- */
+type AnyObj = Record<string, unknown>;
+const num = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/[^0-9.]/g, "")) : NaN);
+const str = (v: unknown) => (typeof v === "string" ? v : v === undefined || v === null ? "" : String(v));
+
+export function normalizeFares(body: unknown, originTz: string): Fare[] {
+  const root = (typeof body === "string" ? safeJson(body) : body) as AnyObj | unknown[] | null;
+  const list: unknown[] = Array.isArray(root) ? root : ((root as AnyObj)?.data ?? (root as AnyObj)?.offers ?? (root as AnyObj)?.flights ?? (root as AnyObj)?.results ?? []) as unknown[];
+  const out: Fare[] = [];
+  list.forEach((o, i) => {
+    const x = o as AnyObj;
+    const price = (x.price ?? {}) as AnyObj;
+    const segs = (((x.itineraries as AnyObj[] | undefined)?.[0]?.segments ?? x.segments ?? []) as AnyObj[]).filter(Boolean);
+    const first = segs[0] ?? x;
+    const departRaw = str((first.departure as AnyObj)?.at ?? x.departure_time ?? x.departure ?? x.depart);
+    if (!departRaw) return;
+    const departLocal = departRaw.slice(0, 16);
+    const layovers: Layover[] = [];
+    for (let k = 1; k < segs.length; k++) {
+      const arr = segs[k - 1].arrival as AnyObj | undefined;
+      const dep = segs[k].departure as AnyObj | undefined;
+      const a = Date.parse(str(arr?.at)), d = Date.parse(str(dep?.at));
+      if (!Number.isFinite(a) || !Number.isFinite(d)) continue;
+      const arrHour = new Date(a).getUTCHours();
+      layovers.push({ mins: Math.round((d - a) / 60000), airportChange: str(arr?.iataCode) !== str(dep?.iataCode), overnight: arrHour >= 22 || arrHour <= 5 || d - a > 8 * 3600_000 });
+    }
+    const total = num(price.grandTotal ?? price.total ?? x.total_price ?? x.price);
+    const base = num(price.base ?? x.base_price ?? total);
+    const fees = Number.isFinite(total) && Number.isFinite(base) ? Math.max(0, total - base) : 0;
+    const bags = num((x as AnyObj).bags_price ?? 0) || 0;
+    if (!Number.isFinite(base)) return;
+    out.push({
+      id: str(x.id) || `fare_${i}`,
+      airline: str(x.airline ?? (first as AnyObj).carrierName ?? (first as AnyObj).carrierCode ?? (x.validatingAirlineCodes as string[] | undefined)?.[0]),
+      flight: str(x.flight_number ?? `${str((first as AnyObj).carrierCode)}${str((first as AnyObj).number)}`),
+      departLocal,
+      departUtc: /[zZ]|[+-]\d\d:?\d\d$/.test(departRaw) ? new Date(departRaw).toISOString() : localToUtc(departLocal, originTz),
+      arriveLocal: str(((segs[segs.length - 1] ?? x).arrival as AnyObj)?.at ?? x.arrival_time).slice(0, 16) || null,
+      stops: Math.max(0, segs.length ? segs.length - 1 : num(x.stops) || 0),
+      layovers,
+      base,
+      bags,
+      fees,
+      currency: str(price.currency ?? x.currency ?? "USD").toUpperCase(),
+    });
+  });
+  return out;
+}
+const safeJson = (s: string) => {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
+  }
+};
+
+/* ---------- MOCK: recorded-style fares, deterministic per route + date ---------- */
+const AIRLINES = [
+  ["Qatar Airways", "QR"],
+  ["Emirates", "EK"],
+  ["Ethiopian", "ET"],
+  ["Turkish Airlines", "TK"],
+  ["EgyptAir", "MS"],
+  ["British Airways", "BA"],
+] as const;
+
+/**
+ * MOCK fare search: deterministic fares around the trip's budget, including fares that break a rule
+ * (daytime departure, long layover, overnight airport change) so the rules are visibly exercised.
+ * No payment is made. Prices are in USD.
+ */
+export function mockSearch(q: FareQuery, budget: { min: number; max: number }): FareResult {
+  const seed = createHash("sha256").update(`${q.origin}-${q.destination}-${q.date}`).digest();
+  const r = (i: number) => seed[i % seed.length] / 255;
+  const mid = (budget.min + budget.max) / 2;
+  const mk = (i: number, hhmm: string, stops: number, lay: Layover[], priceFactor: number, bags = 0): Fare => {
+    const [name, code] = AIRLINES[Math.floor(r(i) * AIRLINES.length)];
+    const departLocal = `${q.date}T${hhmm}`;
+    const base = Math.round(mid * priceFactor * (0.9 + r(i + 7) * 0.2));
+    return {
+      id: `mock_${q.date}_${i}`,
+      airline: name,
+      flight: `${code}${100 + Math.floor(r(i + 3) * 899)}`,
+      departLocal,
+      departUtc: localToUtc(departLocal, q.originTz),
+      stops,
+      layovers: lay,
+      base,
+      bags,
+      fees: Math.round(base * 0.07),
+      currency: "USD",
+    };
+  };
+  const fares = [
+    mk(0, "23:40", 0, [], 0.95),
+    mk(1, "06:30", 1, [{ mins: 330, airportChange: false, overnight: false }], 0.7, 90), // daytime: breaks night window
+    mk(2, "21:50", 1, [{ mins: 545, airportChange: false, overnight: true }], 0.78), // 9h05 layover
+    mk(3, "20:15", 1, [{ mins: 210, airportChange: false, overnight: false }], 1.0),
+    mk(4, "22:30", 1, [{ mins: 300, airportChange: true, overnight: true }], 0.74), // overnight airport change
+  ];
+  return { fares, paid: { amount: FLIGHTS_X402_PRICE, token: "USDT", txHash: null }, mock: true, rawCount: fares.length };
+}
+
+/** Which date of the trip's range to search on this run (rotates, one paid search per run). */
+export function nextSearchDate(dateFrom: string, dateTo: string, lastDates: string[], today = new Date().toISOString().slice(0, 10)): string {
+  const days: string[] = [];
+  for (let d = new Date(dateFrom + "T00:00:00Z"); d.toISOString().slice(0, 10) <= dateTo; d.setUTCDate(d.getUTCDate() + 1)) {
+    const s = d.toISOString().slice(0, 10);
+    if (s >= today) days.push(s);
+  }
+  if (!days.length) return dateTo;
+  const unseen = days.find((d) => !lastDates.includes(d));
+  if (unseen) return unseen;
+  const counts = days.map((d) => [d, lastDates.lastIndexOf(d)] as const).sort((a, b) => a[1] - b[1]);
+  return counts[0][0];
+}

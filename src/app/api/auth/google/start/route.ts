@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+export const dynamic = "force-dynamic"; // never cache auth redirects
 import { googleConfigured, startParams } from "@/server/auth/google";
 
 export async function GET() {

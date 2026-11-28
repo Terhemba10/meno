@@ -46,6 +46,11 @@ export type UserRow = {
   av_x402_daily: number | null;
   av_x402_weekly: number | null;
   av_x402_monthly: number | null;
+  av_access_token_enc: string | null;
+  av_refresh_token_enc: string | null;
+  av_token_expires_at: string | null;
+  av_wallet_handle: string | null;
+  av_oauth_state: string | null;
 };
 
 /** Finds or creates the user for a verified email (or a Google account). Returns [user, isNew]. */

@@ -5,7 +5,8 @@ import Link from "next/link";
 import clsx from "clsx";
 import { CheckCircle2, ChevronLeft, ChevronRight, Circle, CircleDashed, ExternalLink } from "lucide-react";
 import { Button, Card, Meter, MockBadge, TrustBadge } from "@/components/ui";
-import { CardPanel, DoneLine, LoginPanel, SelfPanel, Steps, TelegramPanel, VaultPanel } from "@/components/setup/panels";
+import { DoneLine, SelfPanel, Steps, TelegramPanel } from "@/components/setup/panels";
+import { CardPanel, LoginPanel, VaultPanel } from "@/components/setup/av-panels";
 import { WalletFunding, type BalancesView } from "@/components/setup/wallet-card";
 import { WalletAddressForm } from "@/components/setup/wallet-address-form";
 import { TripForm } from "../trips/new/trip-form";
@@ -15,7 +16,7 @@ import { skipStepAction } from "../actions";
 type State = "done" | "skipped" | "todo";
 
 /** Steps whose detection is still simulated in this phase (labelled MOCK in their panels). */
-const LATER: Partial<Record<StepKey, string>> = { self: "soon", vault: "soon", card: "soon", login: "soon", telegram: "soon" };
+const LATER: Partial<Record<StepKey, string>> = { self: "soon", telegram: "soon" };
 
 export function Wizard({
   initial,
@@ -24,7 +25,9 @@ export function Wizard({
   wallet,
   balances,
   tripMax,
+  av,
 }: {
+  av: { connected: boolean; accessChosen: boolean; card: string | null; login: string | null; limitsConfirmed: boolean };
   initial?: StepKey;
   state: Record<StepKey, State>;
   email: string;
@@ -56,9 +59,9 @@ export function Wizard({
   const panels: Record<StepKey, React.ReactNode> = {
     email: <DoneLine>Email confirmed: {email}. Email alerts go here.</DoneLine>,
     self: <SelfPanel done={st("self") === "done"} onDone={simulate("self")} />,
-    vault: <VaultPanel done={st("vault") === "done"} onDone={simulate("vault")} />,
-    card: <CardPanel done={st("card") === "done"} onDone={simulate("card")} tripMax={tripMax ?? 1200} />,
-    login: <LoginPanel done={st("login") === "done"} onDone={simulate("login")} />,
+    vault: <VaultPanel connected={av.connected} accessChosen={av.accessChosen} />,
+    card: <CardPanel cardLabel={av.card} limitsConfirmed={av.limitsConfirmed} connected={av.accessChosen} tripMax={tripMax ?? 1200} />,
+    login: <LoginPanel loginLabel={av.login} connected={av.accessChosen} />,
     telegram: <TelegramPanel done={st("telegram") === "done"} onDone={simulate("telegram")} />,
     wallet: wallet ? (
       <div className="space-y-4">
