@@ -23,6 +23,18 @@ What it changes: Meno signs its requests with your Self Agent ID and checks that
 
 Privacy: Meno keeps only Self's proof result, your Self Agent ID and your verified name. It never sees or stores document numbers, photos or birth dates. Coverage: [Self's map](https://map.self.xyz) (passports from many countries; ID cards: EU and Aadhaar).
 
+## Wallets and on-chain identity (Celo mainnet)
+| Role | Address | |
+| --- | --- | --- |
+| **Meno agent wallet**: the Loops House agent wallet; sends Meno's tagged transactions, including the ERC-8004 registration | `0x5a181D2a9eFa45Acb158f0c8A0b78A1F733B1330` | [Celoscan](https://celoscan.io/address/0x5a181D2a9eFa45Acb158f0c8A0b78A1F733B1330) |
+| **Agent Vault wallet**: pays Meno's x402 fare checks (0.023 USD₮ each) through Agent Vault's `pay_request`; Agent Vault holds its key | `0x74e934471c5f603592baa1283e6a030a978a4f17` | [Celoscan](https://celoscan.io/address/0x74e934471c5f603592baa1283e6a030a978a4f17) |
+
+Why two wallets: Agent Vault's wallet can only pay Buy x402 routes (its only wallet tool is `pay_request`; it never signs arbitrary transactions or messages), so it can't send ERC-8004's `register()` or sign `setAgentWallet`. Meno's agent wallet registers the identity; the registration file links the Agent Vault wallet as Meno's x402 payer.
+
+**ERC-8004 identity:** registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` ([Celoscan](https://celoscan.io/address/0x8004A169FB4a3325136EB29fA0ceB6D2e539a432)); registration file: [`/agent-registration.json`](https://meno-sand.vercel.app/agent-registration.json) (`x402Support: true`, Agent Vault wallet under `services`). Agent ID: *pending registration*.
+
+**Attribution:** every transaction Meno sends carries the ERC-8021 tag issued by Loops House, `celo_3b809d9d0629` (plus the SDK's repo-derived `celo_7b343ec80401`). x402 payments can't carry tags yet; their Celoscan links are listed here once made.
+
 ## Safety
 - Meno never sees, stores or logs card numbers, CVV, site passwords, private keys, ID images or document numbers. It only gets Agent Vault placeholder tokens.
 - Email codes and session tokens are stored as hashes only.

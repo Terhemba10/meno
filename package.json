@@ -15,6 +15,7 @@
     "db:migrate:turso": "node --env-file=.env.local scripts/migrate.mjs --turso"
   },
   "dependencies": {
+    "@celo/attribution-tags": "^0.7.0",
     "@libsql/client": "^0.18.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@selfxyz/agent-sdk": "^0.3.1",
@@ -25,7 +26,8 @@
     "qrcode.react": "^4.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "recharts": "^3.11.2"
+    "recharts": "^3.11.2",
+    "viem": "^2.58.8"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
