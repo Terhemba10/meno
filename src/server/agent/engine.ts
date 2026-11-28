@@ -361,7 +361,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       }
       const f = pick.fare;
       const deal = pick.classification === "great-deal" ? " · great deal" : "";
-      await record(ctx, { kind: "cheapest_found", title: `Cheapest valid fare found${deal}`, detail: `${route} · ${f.airline} ${f.flight} · ${f.departLocal.replace("T", " ")} local · ${price} total (incl. bags & fees)`, tone: "watch", tripId: t.id }, {
+      await record(ctx, { kind: "cheapest_found", title: `Cheapest valid fare found${deal}`, detail: `${route} · ${f.airline} ${f.flight} · ${f.departLocal.replace("T", " ")} local · ${price} total ${f.id.startsWith("buy_") ? "(fare as listed; bags not itemised)" : "(incl. bags & fees)"}`, tone: "watch", tripId: t.id }, {
         title: `Cheapest fare · ${route} ${price}${deal}`,
         body: `${f.airline} ${f.flight}, departs ${f.departLocal.replace("T", " ")} local, ${price} total.`,
         link: appLink(ctx, "/fare-watch"),
