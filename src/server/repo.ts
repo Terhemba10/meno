@@ -166,7 +166,7 @@ export type FareCheckRow = {
 };
 export type FareRow = {
   id: string; check_id: string; trip_id: string; airline: string | null; flight: string | null; depart: string; arrive: string | null;
-  stops: number; layover_mins: number; base: number; bags: number; fees: number; currency: string; total_usd: number; valid: number; reason: string | null;
+  stops: number; layover_mins: number; base: number; bags: number; fees: number; currency: string; total_usd: number; valid: number; reason: string | null; raw?: string | null;
 };
 
 export function fareHistory(db: DB, userId: string, tripId: string, days = 30) {

@@ -57,6 +57,10 @@ export default async function FareWatchPage() {
                   <tbody>
                     {fares.map((f) => {
                       const pick = f === cheapestValid;
+                      // some sources (Buy's flight search) list one price and give no layover times: say so, don't show 0
+                      const meta = (() => { try { return JSON.parse(f.raw ?? "{}") as { id?: string; layovers?: unknown[] }; } catch { return {}; } })();
+                      const itemised = !String(meta.id ?? "").startsWith("buy_");
+                      const layoverKnown = (meta.layovers?.length ?? 0) > 0 || f.layover_mins > 0;
                       return (
                         <tr key={f.id} className={`border-b border-border last:border-0 ${pick ? "bg-accent-soft" : ""}`}>
                           <td className="py-3 pr-4">
@@ -65,9 +69,9 @@ export default async function FareWatchPage() {
                           <td className="py-3 pr-4">
                             {dateOnly(f.depart, t.from_tz)} {timeOnly(f.depart, t.from_tz)}
                           </td>
-                          <td className="py-3 pr-4">{f.stops === 0 ? "Direct" : `${f.stops} · ${durationMins(f.layover_mins)}`}</td>
+                          <td className="py-3 pr-4">{f.stops === 0 ? "Direct" : layoverKnown ? `${f.stops} · ${durationMins(f.layover_mins)}` : `${f.stops} stop${f.stops > 1 ? "s" : ""} · layover n/a`}</td>
                           <td className="py-3 pr-4 text-right">{money(f.base, f.currency)}</td>
-                          <td className="py-3 pr-4 text-right">{money(f.bags + f.fees, f.currency)}</td>
+                          <td className="py-3 pr-4 text-right">{itemised ? money(f.bags + f.fees, f.currency) : <span className="text-muted">in fare</span>}</td>
                           <td className="py-3 pr-4 text-right font-semibold">{money(f.total_usd)}</td>
                           <td className={`py-3 ${pick ? "text-accent-soft-fg" : ""}`}>
                             {f.valid ? (

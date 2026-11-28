@@ -58,3 +58,6 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# demo captures (screenshots + clips): large, kept local
+/docs/demo/
