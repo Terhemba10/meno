@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "agent-vault": {
+      "type": "http",
+      "url": "https://mcp.agentvault.io/mcp"
+    },
+    "self-docs": {
+      "type": "http",
+      "url": "https://mcp.self.xyz/mcp"
+    },
+    "self-agent-id": {
+      "type": "http",
+      "url": "https://agent-api.self.xyz/api/mcp"
+    },
+    "self-protocol": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@selfxyz/self-mcp"
+      ],
+      "env": {}
+    }
+  }
+}

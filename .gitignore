@@ -1,0 +1,55 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# --- Meno: secrets & private data (never commit) ---
+# .env* above ignores every env file; only the empty template is allowed in.
+!.env.example
+# Self Agent ID CLI sessions / exported agent keys
+.self/
+# local databases and agent logs
+*.db
+*.db-journal
+/data/*.sqlite
+/logs/
+# local MCP configs can carry API keys
+.mcp.local.json
+.claude/settings.local.json
