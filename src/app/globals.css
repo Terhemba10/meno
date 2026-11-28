@@ -1,26 +1,181 @@
 @import "tailwindcss";
 
+/* Class-based dark mode (next-themes puts .dark on <html>) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Components use ONLY these (via the Tailwind names in @theme).
+ * Contrast is checked by `npm run check:contrast` (scripts/check-contrast.mjs).
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --fg: #0f172a;
+  --muted: #4b5563;
+  --border: #dde3ea;
+  --ring: #2563eb;
+
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-fg: #ffffff;
+  --accent-soft: #eaf1fe;
+  --accent-soft-fg: #1e40af;
+
+  --sidebar: #0b1730;
+  --sidebar-hover: #15264a;
+  --sidebar-active: #1d3363;
+  --sidebar-fg: #e6ebf3;
+  --sidebar-muted: #9fb0c9;
+  --sidebar-border: #1c2c4d;
+
+  /* status: blue watching, amber needs approval, green booked, red blocked, grey paused */
+  --watch-fg: #1d4ed8;
+  --watch-bg: #eaf1fe;
+  --watch-dot: #2563eb;
+  --wait-fg: #8a3a07;
+  --wait-bg: #fff6df;
+  --wait-dot: #d97706;
+  --ok-fg: #166534;
+  --ok-bg: #e9f8ee;
+  --ok-dot: #16a34a;
+  --bad-fg: #b42318;
+  --bad-bg: #fdeceb;
+  --bad-dot: #dc2626;
+  --idle-fg: #4b5563;
+  --idle-bg: #eef1f5;
+  --idle-dot: #6b7280;
+  --count-bg: #c81e1e;
+  --count-fg: #ffffff;
+
+  --chart-1: #2563eb;
+  --chart-2: #9333ea;
+  --chart-grid: #e5e9ef;
+  --chart-max: #dc2626;
+  --chart-min: #16a34a;
+
+  --skeleton: #e6eaf0;
+  --overlay: rgb(15 23 42 / 0.45);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: #0f1216;
+  --surface: #171b21;
+  --surface-2: #1f242c;
+  --fg: #e6e9ee;
+  --muted: #a3acb9;
+  --border: #2b313b;
+  --ring: #6ea8fe;
+
+  --accent: #6ea8fe;
+  --accent-hover: #8dbbff;
+  --accent-fg: #0b1322;
+  --accent-soft: #18243a;
+  --accent-soft-fg: #a9cbff;
+
+  --sidebar: #161b24;
+  --sidebar-hover: #1f2632;
+  --sidebar-active: #26324a;
+  --sidebar-fg: #e6e9ee;
+  --sidebar-muted: #9aa5b5;
+  --sidebar-border: #252c38;
+
+  --watch-fg: #9cc3ff;
+  --watch-bg: #172238;
+  --watch-dot: #6ea8fe;
+  --wait-fg: #f9cf6a;
+  --wait-bg: #2b2212;
+  --wait-dot: #f0b429;
+  --ok-fg: #86e0a5;
+  --ok-bg: #132619;
+  --ok-dot: #4ade80;
+  --bad-fg: #ffa39e;
+  --bad-bg: #2d1718;
+  --bad-dot: #f87171;
+  --idle-fg: #a3acb9;
+  --idle-bg: #1f242c;
+  --idle-dot: #8b95a5;
+  --count-bg: #f87171;
+  --count-fg: #1a0a0a;
+
+  --chart-1: #6ea8fe;
+  --chart-2: #c084fc;
+  --chart-grid: #262c35;
+  --chart-max: #f87171;
+  --chart-min: #4ade80;
+
+  --skeleton: #222831;
+  --overlay: rgb(0 0 0 / 0.6);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-fg: var(--accent-soft-fg);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-fg: var(--sidebar-fg);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-border: var(--sidebar-border);
+
+  --color-watch-fg: var(--watch-fg);
+  --color-watch-bg: var(--watch-bg);
+  --color-watch-dot: var(--watch-dot);
+  --color-wait-fg: var(--wait-fg);
+  --color-wait-bg: var(--wait-bg);
+  --color-wait-dot: var(--wait-dot);
+  --color-ok-fg: var(--ok-fg);
+  --color-ok-bg: var(--ok-bg);
+  --color-ok-dot: var(--ok-dot);
+  --color-bad-fg: var(--bad-fg);
+  --color-bad-bg: var(--bad-bg);
+  --color-bad-dot: var(--bad-dot);
+  --color-idle-fg: var(--idle-fg);
+  --color-idle-bg: var(--idle-bg);
+  --color-idle-dot: var(--idle-dot);
+
+  --color-count-bg: var(--count-bg);
+  --color-count-fg: var(--count-fg);
+  --color-skeleton: var(--skeleton);
+  --color-overlay: var(--overlay);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
