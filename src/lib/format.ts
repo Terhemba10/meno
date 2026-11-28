@@ -3,7 +3,7 @@
 
 export type Currency = "USD" | "QAR" | "NGN" | "GBP" | "EUR" | "AED";
 
-export function money(amount: number, currency: Currency = "USD", opts: { cents?: boolean } = {}) {
+export function money(amount: number, currency: Currency | string = "USD", opts: { cents?: boolean } = {}) {
   const cents = opts.cents ?? amount < 100;
   return new Intl.NumberFormat("en-US", {
     style: "currency",

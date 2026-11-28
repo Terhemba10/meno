@@ -1,27 +1,36 @@
 "use client";
 
 import { useState } from "react";
-import { Mail, Search, Send } from "lucide-react";
+import { Mail, Search, Send, Activity as ActivityIcon, Bell } from "lucide-react";
 import { Badge, EmptyState } from "@/components/ui";
 import { Tabs } from "@/components/tabs";
-import { ActivityList } from "@/components/activity-list";
+import { ActivityList, type ActivityView as Item } from "@/components/activity-list";
 import { inputCls } from "@/components/forms";
-import type { ActivityItem, NotificationItem } from "@/lib/sample-data";
 import { dateTime } from "@/lib/format";
 
-const STATUS: Record<NotificationItem["status"], { tone: "ok" | "watch" | "wait" | "idle"; label: string }> = {
+export type NoteView = {
+  id: string;
+  channel: "telegram" | "email";
+  priority: "important" | "routine";
+  title: string;
+  status: "queued" | "sent" | "failed-retrying" | "failed" | "in-summary" | "undeliverable";
+  created_at: string;
+  sample: number;
+};
+
+const STATUS: Record<NoteView["status"], { tone: "ok" | "watch" | "wait" | "idle" | "bad"; label: string }> = {
   sent: { tone: "ok", label: "Sent" },
   queued: { tone: "watch", label: "Queued" },
   "failed-retrying": { tone: "wait", label: "Failed, retrying" },
+  failed: { tone: "bad", label: "Failed" },
   "in-summary": { tone: "idle", label: "In daily summary" },
+  undeliverable: { tone: "bad", label: "Can't deliver (email in test mode)" },
 };
 
-export function ActivityView({ items, notes, initialTab }: { items: ActivityItem[]; notes: NotificationItem[]; initialTab?: string }) {
+export function ActivityView({ items, notes, initialTab, timeZone }: { items: Item[]; notes: NoteView[]; initialTab?: string; timeZone: string }) {
   const [q, setQ] = useState("");
   const s = q.trim().toLowerCase();
-  const filtered = s
-    ? items.filter((a) => [a.txHash, a.reference, a.title, a.detail].some((v) => v?.toLowerCase().includes(s)))
-    : items;
+  const filtered = s ? items.filter((a) => [a.tx_hash, a.reference, a.title, a.detail].some((v) => v?.toLowerCase().includes(s))) : items;
 
   return (
     <Tabs
@@ -40,10 +49,12 @@ export function ActivityView({ items, notes, initialTab }: { items: ActivityItem
                 </label>
                 <input id="act-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tx hash or booking reference" className={`${inputCls} pl-9`} />
               </div>
-              {filtered.length ? (
-                <ActivityList items={filtered} />
+              {items.length === 0 ? (
+                <EmptyState icon={ActivityIcon} title="No activity yet" body="Every fare check, x402 payment, Agent Vault sign-in and approval will appear here." />
+              ) : filtered.length ? (
+                <ActivityList items={filtered} timeZone={timeZone} />
               ) : (
-                <EmptyState icon={Search} title="Nothing matches" body={`No activity matches “${q}”. Try the first few characters of a tx hash, or a reference like BKG-…`} />
+                <EmptyState icon={Search} title="Nothing matches" body={`No activity matches “${q}”. Try the first few characters of a tx hash, or a booking reference.`} />
               )}
             </div>
           ),
@@ -52,7 +63,7 @@ export function ActivityView({ items, notes, initialTab }: { items: ActivityItem
           key: "notifications",
           label: "Notifications",
           count: notes.length,
-          content: (
+          content: notes.length ? (
             <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
               {notes.map((n) => (
                 <li key={n.id} className="flex flex-wrap items-center gap-3 p-4">
@@ -60,14 +71,17 @@ export function ActivityView({ items, notes, initialTab }: { items: ActivityItem
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium">{n.title}</p>
                     <p className="text-sm text-muted">
-                      {n.channel === "telegram" ? "Telegram" : "Email"} · {dateTime(n.at)} UTC
+                      {n.channel === "telegram" ? "Telegram" : "Email"} · {dateTime(n.created_at, timeZone)}
                     </p>
                   </div>
+                  {n.sample ? <Badge tone="idle">Sample data</Badge> : null}
                   <Badge tone={n.priority === "important" ? "wait" : "idle"}>{n.priority === "important" ? "Important" : "Routine"}</Badge>
                   <Badge tone={STATUS[n.status].tone}>{STATUS[n.status].label}</Badge>
                 </li>
               ))}
             </ul>
+          ) : (
+            <EmptyState icon={Bell} title="No notifications yet" body="Telegram and email alerts start in Phase 5. Each one will be logged here." />
           ),
         },
       ]}

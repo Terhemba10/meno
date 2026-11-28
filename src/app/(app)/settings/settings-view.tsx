@@ -1,44 +1,90 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
-import { CheckCircle2, ChevronRight, Circle, Pause, Play, Send } from "lucide-react";
-import { Badge, Button, Card, CardHeader, MockBadge, SampleBadge } from "@/components/ui";
+import { CheckCircle2, ChevronRight, Circle, CircleDashed, Pause, Play, Send } from "lucide-react";
+import { Badge, Button, Card, CardHeader } from "@/components/ui";
 import { Field, Input, Select, Switch } from "@/components/forms";
 import { ThemeSelect } from "@/components/theme";
+import { SampleToggle } from "@/components/sample-toggle";
 import { EVENTS, type EventKind } from "@/lib/events";
-import { SETUP_STEPS } from "@/lib/setup-steps";
-import { onboarding, spend } from "@/lib/sample-data";
+import { SETUP_STEPS, type StepKey } from "@/lib/setup-steps";
+import { setNotificationPrefAction, setPausedAction, updateSettingsAction } from "../actions";
 
-type Channels = { telegram: boolean; email: boolean };
+type Prefs = Record<string, { telegram: boolean; email: boolean }>;
+export type SettingsUser = {
+  name: string;
+  email: string;
+  timezone: string;
+  display_currency: string;
+  paused: boolean;
+  check_interval_h: number;
+  x402_daily_cap: number;
+  approval_timer_min: number;
+  summary_time: string;
+  send_everything: boolean;
+  llm_provider: string;
+  telegram: boolean;
+};
 
-export function SettingsView() {
-  const [everything, setEverything] = useState(false);
-  const [perEvent, setPerEvent] = useState<Record<EventKind, Channels>>(
-    () => Object.fromEntries(EVENTS.map((e) => [e.kind, { telegram: true, email: true }])) as Record<EventKind, Channels>,
+const CURRENCIES = ["USD", "QAR", "NGN", "GBP", "EUR", "AED", "GHS", "KES", "ZAR", "INR", "CAD"];
+
+function useSaver() {
+  const [pending, start] = useTransition();
+  const [status, setStatus] = useState<"" | "saved" | "error">("");
+  const save = (patch: Record<string, unknown>) =>
+    start(async () => {
+      const r = await updateSettingsAction(patch);
+      setStatus(r.ok ? "saved" : "error");
+    });
+  return { pending, status, save };
+}
+
+export function SettingsView({
+  user,
+  prefs,
+  setup,
+  hasSample,
+  erc8004Id,
+}: {
+  user: SettingsUser;
+  prefs: Prefs;
+  setup: Record<StepKey, "done" | "skipped" | "todo">;
+  hasSample: boolean;
+  erc8004Id: string | null;
+}) {
+  const s = useSaver();
+  const [everything, setEverything] = useState(user.send_everything);
+  const [perEvent, setPerEvent] = useState<Record<string, { telegram: boolean; email: boolean }>>(() =>
+    Object.fromEntries(EVENTS.map((e) => [e.kind, prefs[e.kind] ?? { telegram: true, email: true }])),
   );
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(user.paused);
+  const [pausing, startPause] = useTransition();
   const [tested, setTested] = useState(false);
-  const status = Object.fromEntries(onboarding.map((o) => [o.key, o.done]));
   const groups = [...new Set(EVENTS.map((e) => e.group))];
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted">Changes here are not saved yet (Phase 3).</p>
-        <MockBadge what="not saved" />
-      </div>
+      <p aria-live="polite" className="min-h-5 text-sm">
+        {s.pending ? <span className="text-muted">Saving…</span> : s.status === "saved" ? <span className="text-ok-fg">Saved</span> : s.status === "error" ? <span className="text-bad-fg">That value wasn&apos;t accepted.</span> : null}
+      </p>
 
       <Card id="setup">
-        <CardHeader title="Setup" sub="The same steps as Get started. Open any step to finish or redo it." action={<SampleBadge />} />
+        <CardHeader title="Setup" sub="The same steps as Get started. Open any step to finish or redo it." />
         <ul className="divide-y divide-border">
-          {SETUP_STEPS.map((s) => (
-            <li key={s.key}>
-              <Link href={`/get-started?step=${s.key}`} className="flex min-h-12 items-center gap-3 rounded-lg px-2 hover:bg-surface-2">
-                {status[s.key] ? <CheckCircle2 aria-hidden className="size-5 text-ok-fg" /> : <Circle aria-hidden className="size-5 text-muted" />}
-                <s.icon aria-hidden className="size-4 text-muted" />
-                <span className="flex-1 text-sm font-medium">{s.label}</span>
-                <span className="text-sm text-muted">{status[s.key] ? "Done" : "To do"}</span>
+          {SETUP_STEPS.map((st) => (
+            <li key={st.key}>
+              <Link href={`/get-started?step=${st.key}`} className="flex min-h-12 items-center gap-3 rounded-lg px-2 hover:bg-surface-2">
+                {setup[st.key] === "done" ? (
+                  <CheckCircle2 aria-hidden className="size-5 text-ok-fg" />
+                ) : setup[st.key] === "skipped" ? (
+                  <CircleDashed aria-hidden className="size-5 text-wait-fg" />
+                ) : (
+                  <Circle aria-hidden className="size-5 text-muted" />
+                )}
+                <st.icon aria-hidden className="size-4 text-muted" />
+                <span className="flex-1 text-sm font-medium">{st.label}</span>
+                <span className="text-sm text-muted">{setup[st.key] === "done" ? "Done" : setup[st.key] === "skipped" ? "Skipped" : "To do"}</span>
                 <ChevronRight aria-hidden className="size-4 text-muted" />
               </Link>
             </li>
@@ -47,23 +93,58 @@ export function SettingsView() {
       </Card>
 
       <Card>
-        <CardHeader title="Appearance" sub="Saved in this browser now, and on your account from Phase 3." />
+        <CardHeader title="Profile" />
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Name" htmlFor="name">
+            <Input id="name" defaultValue={user.name} maxLength={80} onBlur={(e) => e.target.value !== user.name && s.save({ name: e.target.value })} />
+          </Field>
+          <Field label="Email (alerts go here)" htmlFor="email">
+            <Input id="email" value={user.email} readOnly aria-readonly />
+          </Field>
+          <Field label="Time zone" htmlFor="tz" hint="Used for the daily summary and times in Meno.">
+            <Input id="tz" defaultValue={user.timezone} onBlur={(e) => e.target.value !== user.timezone && s.save({ timezone: e.target.value.trim() })} />
+          </Field>
+          <Field label="Display currency" htmlFor="dcur">
+            <Select id="dcur" defaultValue={user.display_currency} onChange={(e) => s.save({ display_currency: e.target.value })}>
+              {CURRENCIES.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader title="Appearance" sub="Saved on your account, so it follows you to every device." />
         <ThemeSelect />
       </Card>
 
       <Card id="notifications">
         <CardHeader title="Notifications" sub="Important alerts arrive at once with sound. Routine ones arrive silently on Telegram and in one daily summary email." />
         <div className="space-y-4">
+          {!user.telegram && (
+            <p className="rounded-lg bg-wait-bg p-3 text-sm text-wait-fg">
+              Telegram isn&apos;t connected yet. <Link href="/get-started?step=telegram" className="font-medium underline">Connect Telegram</Link> for instant alerts with an Approve button.
+            </p>
+          )}
           <div className="flex items-center justify-between gap-4 rounded-lg bg-surface-2 p-3">
             <label htmlFor="everything" className="text-sm">
               <span className="block font-medium">Send everything instantly on both channels</span>
               <span className="text-muted">Off by default. Routine events then skip the daily summary.</span>
             </label>
-            <Switch id="everything" checked={everything} onChange={setEverything} label="Send everything instantly on both channels" />
+            <Switch
+              id="everything"
+              checked={everything}
+              onChange={(v) => {
+                setEverything(v);
+                s.save({ send_everything: v });
+              }}
+              label="Send everything instantly on both channels"
+            />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Daily summary email at" htmlFor="summary" hint="Your local time">
-              <Input id="summary" type="time" defaultValue="21:00" />
+            <Field label="Daily summary email at" htmlFor="summary" hint={`Your local time (${user.timezone})`}>
+              <Input id="summary" type="time" defaultValue={user.summary_time} onChange={(e) => e.target.value && s.save({ summary_time: e.target.value })} />
             </Field>
             <div className="flex items-end">
               <Button type="button" variant="secondary" onClick={() => setTested(true)}>
@@ -71,7 +152,7 @@ export function SettingsView() {
               </Button>
             </div>
           </div>
-          {tested && <p role="status" className="text-sm text-wait-fg">MOCK: nothing was sent. Real Telegram and email arrive in Phase 5.</p>}
+          {tested && <p role="status" className="text-sm text-wait-fg">Nothing was sent: Telegram and email sending arrive in Phase 5.</p>}
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-sm">
@@ -100,7 +181,10 @@ export function SettingsView() {
                         <td key={ch} className="py-2 text-center">
                           <Switch
                             checked={perEvent[e.kind][ch]}
-                            onChange={(v) => setPerEvent((p) => ({ ...p, [e.kind]: { ...p[e.kind], [ch]: v } }))}
+                            onChange={(v) => {
+                              setPerEvent((p) => ({ ...p, [e.kind]: { ...p[e.kind], [ch]: v } }));
+                              void setNotificationPrefAction(e.kind as EventKind, ch, v);
+                            }}
                             label={`${e.label} on ${ch}`}
                           />
                         </td>
@@ -118,17 +202,17 @@ export function SettingsView() {
         <CardHeader title="Fare checks" />
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Check every" htmlFor="interval">
-            <Select id="interval" defaultValue="3">
+            <Select id="interval" defaultValue={String(user.check_interval_h)} onChange={(e) => s.save({ check_interval_h: Number(e.target.value) })}>
               <option value="1">1 hour</option>
               <option value="3">3 hours</option>
               <option value="6">6 hours</option>
             </Select>
           </Field>
-          <Field label="Daily x402 cap (USD₮)" htmlFor="cap" hint={`${spend.perCallUsdt} USD₮ per check`}>
-            <Input id="cap" inputMode="decimal" defaultValue={spend.capUsdt.toFixed(2)} />
+          <Field label="Daily x402 cap (USD₮)" htmlFor="cap" hint="0 to 1. Each check costs 0.023 USD₮.">
+            <Input id="cap" inputMode="decimal" defaultValue={user.x402_daily_cap.toFixed(2)} onBlur={(e) => Number(e.target.value) !== user.x402_daily_cap && s.save({ x402_daily_cap: Number(e.target.value) })} />
           </Field>
           <Field label="Approval timer" htmlFor="timer" hint="After this, Meno re-checks the price">
-            <Select id="timer" defaultValue="30">
+            <Select id="timer" defaultValue={String(user.approval_timer_min)} onChange={(e) => s.save({ approval_timer_min: Number(e.target.value) })}>
               <option value="15">15 minutes</option>
               <option value="30">30 minutes</option>
               <option value="60">60 minutes</option>
@@ -140,7 +224,7 @@ export function SettingsView() {
       <Card>
         <CardHeader title="AI provider" sub="The model that runs Meno's agent loop." />
         <Field label="Provider" htmlFor="llm">
-          <Select id="llm" defaultValue="gemini" className="max-w-xs">
+          <Select id="llm" defaultValue={user.llm_provider} className="max-w-xs" onChange={(e) => s.save({ llm_provider: e.target.value })}>
             <option value="gemini">Google Gemini</option>
             <option value="anthropic">Anthropic Claude</option>
           </Select>
@@ -148,28 +232,44 @@ export function SettingsView() {
       </Card>
 
       <Card id="agent-vault">
-        <CardHeader title="Connections" action={<SampleBadge />} />
+        <CardHeader title="Connections" />
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-muted">Agent Vault</dt>
             <dd className="mt-1">
-              <Badge tone="ok" icon={CheckCircle2}>
-                Connected
-              </Badge>
+              {setup.vault === "done" ? (
+                <Badge tone="ok" icon={CheckCircle2}>
+                  Connected
+                </Badge>
+              ) : (
+                <Badge tone="idle">Not connected yet (Phase 4)</Badge>
+              )}
             </dd>
           </div>
           <div>
             <dt className="text-muted">Meno&apos;s ERC-8004 identity (Celo)</dt>
-            <dd className="mt-1">
-              <Badge tone="idle">Not registered yet (Phase 8)</Badge>
-            </dd>
+            <dd className="mt-1">{erc8004Id ? <Badge tone="ok" icon={CheckCircle2}>Agent #{erc8004Id}</Badge> : <Badge tone="idle">Not registered yet (Phase 8)</Badge>}</dd>
           </div>
         </dl>
       </Card>
 
+      <Card>
+        <CardHeader title="Sample data" sub="Adds clearly labelled example trips, fares, bookings and activity so you can see how Meno works. It never invents payments." />
+        <SampleToggle has={hasSample} />
+      </Card>
+
       <Card className={paused ? "border-wait-dot/50" : undefined}>
         <CardHeader title={paused ? "Meno is paused" : "Pause Meno"} sub="Stops every fare check and booking until you resume. No x402 payments while paused." />
-        <Button type="button" variant={paused ? "primary" : "danger"} onClick={() => setPaused((p) => !p)}>
+        <Button
+          type="button"
+          variant={paused ? "primary" : "danger"}
+          disabled={pausing}
+          onClick={() => {
+            const next = !paused;
+            setPaused(next);
+            startPause(() => setPausedAction(next));
+          }}
+        >
           {paused ? (
             <>
               <Play aria-hidden className="size-4" /> Resume Meno

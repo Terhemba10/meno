@@ -1,22 +1,24 @@
-import { Suspense } from "react";
-import { PageIntro, PageSkeleton, SampleBadge } from "@/components/ui";
+import { PageIntro } from "@/components/ui";
 import { ActivityView } from "./activity-view";
-import { activity, notifications } from "@/lib/sample-data";
+import { requireUser } from "@/server/auth/current";
+import { db } from "@/server/db";
+import { listActivity, listNotifications } from "@/server/repo";
 
 export const metadata = { title: "Activity" };
 
-async function Inner({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function ActivityPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const user = await requireUser();
   const { tab } = await searchParams;
-  return <ActivityView key={tab ?? "timeline"} items={activity} notes={notifications} initialTab={tab} />;
-}
-
-export default function ActivityPage(props: { searchParams: Promise<{ tab?: string }> }) {
   return (
     <div>
-      <PageIntro right={<SampleBadge />}>Every step Meno takes, newest first: x402 payments, Agent Vault sign-ins, limit blocks and approvals.</PageIntro>
-      <Suspense fallback={<PageSkeleton />}>
-        <Inner searchParams={props.searchParams} />
-      </Suspense>
+      <PageIntro>Every step Meno takes, newest first: x402 payments with Celoscan links, Agent Vault sign-ins, limit blocks and approvals.</PageIntro>
+      <ActivityView
+        key={tab ?? "timeline"}
+        items={listActivity(db(), user.id, { limit: 300 })}
+        notes={listNotifications(db(), user.id)}
+        initialTab={tab}
+        timeZone={user.timezone}
+      />
     </div>
   );
 }

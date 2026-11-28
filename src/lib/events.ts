@@ -27,6 +27,9 @@ export type EventKind =
   | "account_self_verified"
   | "account_telegram_connected";
 
+/** Activity-only kinds (shown in the timeline, never notified). */
+export type ActivityKind = EventKind | "trip_created" | "trip_updated" | "trip_deleted" | "settings_changed";
+
 export type EventDef = { kind: EventKind; label: string; priority: Priority; group: string };
 
 export const EVENTS: EventDef[] = [

@@ -7,6 +7,7 @@ import { BadgeCheck, LogOut, Fingerprint } from "lucide-react";
 import { NAV, SETTINGS_NAV, isActive, type NavItem } from "@/lib/nav";
 import { Logo, type MenoState } from "@/components/logo";
 import { shortHash } from "@/lib/format";
+import { signOutAction } from "@/app/(auth)/actions";
 
 export type ProfileInfo = {
   name: string;
@@ -82,7 +83,7 @@ export function Sidebar({
                 {profile.selfAgentId && <span className="font-mono text-sidebar-muted">{shortHash(profile.selfAgentId)}</span>}
               </span>
             ) : (
-              <span className="text-sidebar-muted">Not verified yet</span>
+              <span className="text-sidebar-muted">Unverified owner</span>
             )}
           </li>
           <li className="flex items-center gap-1.5">
@@ -90,13 +91,14 @@ export function Sidebar({
             {profile.erc8004Registered ? <span>Meno · ERC-8004 registered ✓</span> : <span className="text-sidebar-muted">Meno · ERC-8004 not registered yet</span>}
           </li>
         </ul>
-        <Link
-          href="/sign-in"
-          onClick={onNavigate}
-          className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg px-2 text-sm text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-fg"
-        >
-          <LogOut aria-hidden className="size-4" /> Sign out
-        </Link>
+        <form action={signOutAction}>
+          <button
+            type="submit"
+            className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg px-2 text-sm text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-fg"
+          >
+            <LogOut aria-hidden className="size-4" /> Sign out
+          </button>
+        </form>
       </div>
     </div>
   );

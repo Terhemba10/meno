@@ -48,6 +48,8 @@ next-env.d.ts
 # local databases and agent logs
 *.db
 *.db-journal
+*.db-wal
+*.db-shm
 /data/*.sqlite
 /logs/
 # local MCP configs can carry API keys

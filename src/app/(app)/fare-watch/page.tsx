@@ -1,29 +1,42 @@
-import { CheckCircle2, XCircle } from "lucide-react";
-import { Card, CardHeader, PageIntro, SampleBadge, StatusBadge } from "@/components/ui";
+import { CheckCircle2, LineChart, XCircle } from "lucide-react";
+import { Badge, Card, CardHeader, EmptyState, LinkButton, PageIntro, StatusBadge } from "@/components/ui";
 import { FareChart } from "@/components/fare-chart";
-import { fareHistory, latestFares, trips } from "@/lib/sample-data";
-import { durationMins, money, timeOnly, dateOnly } from "@/lib/format";
+import { requireUser } from "@/server/auth/current";
+import { db } from "@/server/db";
+import { fareHistory, latestFares, listTrips } from "@/server/repo";
+import { dateOnly, durationMins, money, timeOnly } from "@/lib/format";
 
 export const metadata = { title: "Fare watch" };
 
-export default function FareWatchPage() {
+export default async function FareWatchPage() {
+  const user = await requireUser();
+  const trips = listTrips(db(), user.id);
+  if (!trips.length)
+    return <EmptyState icon={LineChart} title="No fares to show yet" body="Create a trip and Meno starts watching its price. The chart fills in with every check." action={<LinkButton href="/trips/new">Create a trip</LinkButton>} />;
+
   return (
     <div className="space-y-6">
-      <PageIntro right={<SampleBadge />}>
-        The cheapest valid fare per check, by total price with bags and fees. The dashed lines are your budget.
-      </PageIntro>
-
+      <PageIntro>The cheapest valid fare per check, by total price with bags and fees. The dashed lines are your budget (USD).</PageIntro>
       {trips.map((t) => {
-        const fares = [...(latestFares[t.id] ?? [])].sort((a, b) => a.baseUsd + a.bagsUsd + a.feesUsd - (b.baseUsd + b.bagsUsd + b.feesUsd));
+        const history = fareHistory(db(), user.id, t.id);
+        const fares = latestFares(db(), user.id, t.id);
         const cheapestValid = fares.find((f) => f.valid);
         return (
           <Card key={t.id}>
             <CardHeader
-              title={`${t.from.code} → ${t.to.code} · ${t.name}`}
-              sub={`Range ${money(t.minUsd)}–${money(t.maxUsd)} · night window ${t.nightFrom}–${t.nightTo} ${t.from.code} time`}
+              title={
+                <span className="inline-flex flex-wrap items-center gap-2">
+                  {t.from_code} → {t.to_code} · {t.name} {t.sample ? <Badge tone="idle">Sample data</Badge> : null}
+                </span>
+              }
+              sub={`Range ${money(t.min_price, t.currency)}–${money(t.max_price, t.currency)} · ${t.night_from ? `night window ${t.night_from}–${t.night_to} ${t.from_code} time` : "any departure time"}`}
               action={<StatusBadge status={t.status} />}
             />
-            <FareChart data={fareHistory[t.id] ?? []} min={t.minUsd} max={t.maxUsd} label={`Cheapest fare over time, ${t.from.code} to ${t.to.code}`} />
+            {history.length ? (
+              <FareChart data={history} min={t.min_price} max={t.max_price} label={`Cheapest fare over time, ${t.from_code} to ${t.to_code}`} />
+            ) : (
+              <p className="rounded-lg bg-surface-2 p-4 text-sm text-muted">No fare checks yet. The first check fills this chart.</p>
+            )}
 
             {fares.length > 0 && (
               <div className="mt-6 overflow-x-auto">
@@ -32,7 +45,7 @@ export default function FareWatchPage() {
                   <thead className="text-muted">
                     <tr className="border-b border-border">
                       <th className="py-2 pr-4 font-medium">Flight</th>
-                      <th className="py-2 pr-4 font-medium">Departs ({t.from.code} time)</th>
+                      <th className="py-2 pr-4 font-medium">Departs ({t.from_code} time)</th>
                       <th className="py-2 pr-4 font-medium">Stops</th>
                       <th className="py-2 pr-4 text-right font-medium">Base</th>
                       <th className="py-2 pr-4 text-right font-medium">Bags + fees</th>
@@ -42,7 +55,6 @@ export default function FareWatchPage() {
                   </thead>
                   <tbody>
                     {fares.map((f) => {
-                      const total = f.baseUsd + f.bagsUsd + f.feesUsd;
                       const pick = f === cheapestValid;
                       return (
                         <tr key={f.id} className={`border-b border-border last:border-0 ${pick ? "bg-accent-soft" : ""}`}>
@@ -50,15 +62,15 @@ export default function FareWatchPage() {
                             <span className="font-medium">{f.airline}</span> <span className="text-muted">{f.flight}</span>
                           </td>
                           <td className="py-3 pr-4">
-                            {dateOnly(f.depart, t.from.tz)} {timeOnly(f.depart, t.from.tz)}
+                            {dateOnly(f.depart, t.from_tz)} {timeOnly(f.depart, t.from_tz)}
                           </td>
-                          <td className="py-3 pr-4">{f.stops === 0 ? "Direct" : `${f.stops} · ${durationMins(f.layoverMins)}`}</td>
-                          <td className="py-3 pr-4 text-right">{money(f.baseUsd)}</td>
-                          <td className="py-3 pr-4 text-right">{money(f.bagsUsd + f.feesUsd)}</td>
-                          <td className="py-3 pr-4 text-right font-semibold">{money(total)}</td>
-                          <td className="py-3">
+                          <td className="py-3 pr-4">{f.stops === 0 ? "Direct" : `${f.stops} · ${durationMins(f.layover_mins)}`}</td>
+                          <td className="py-3 pr-4 text-right">{money(f.base, f.currency)}</td>
+                          <td className="py-3 pr-4 text-right">{money(f.bags + f.fees, f.currency)}</td>
+                          <td className="py-3 pr-4 text-right font-semibold">{money(f.total_usd)}</td>
+                          <td className={`py-3 ${pick ? "text-accent-soft-fg" : ""}`}>
                             {f.valid ? (
-                              <span className="inline-flex items-center gap-1 text-ok-fg">
+                              <span className={`inline-flex items-center gap-1 ${pick ? "" : "text-ok-fg"}`}>
                                 <CheckCircle2 aria-hidden className="size-4" /> {pick ? "Cheapest valid" : "Valid"}
                               </span>
                             ) : (

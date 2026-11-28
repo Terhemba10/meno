@@ -36,6 +36,7 @@ export const SETTINGS_NAV: NavItem = { href: "/settings", label: "Settings", tit
 
 export function titleFor(pathname: string): string {
   if (pathname === "/trips/new") return "New trip";
+  if (/^\/trips\/[^/]+\/edit$/.test(pathname)) return "Edit trip";
   if (pathname === "/get-started") return "Get started";
   const all = [...NAV, SETTINGS_NAV];
   const hit = all

@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Meno
 
-## Getting Started
+**Meno remembers to book your flight.** It watches fares for any route, picks the cheapest one inside your budget, prepares the booking through **Agent Vault**, and pings you on Telegram and email to approve payment, without ever seeing your card or password. You do one thing: tap **Approve**.
 
-First, run the development server:
+Built for Celo's *Agents Open for Business* hackathon (Self Labs tracks: **Agent Vault** and **Self Agent ID**).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+> Work in progress. Full README (architecture diagram, x402 tx links, ERC-8004 ID, demo video) comes with the submission kit.
+
+## Who it's for
+- It's 10 pm, you're home tired after work, and your December trip slipped your mind. At 11:40 pm Telegram buzzes: *"Doha → Lagos, Dec 20, 23:40, $1,080, cheapest this week. Approve?"*
+- A student in exam season who forgot the flight home for the holidays.
+- Someone who's been saying "I'll book it tomorrow" for two weeks.
+- A busy son flying his mum from Abuja to Dubai: set it once, approve when Meno finds the cheapest night flight in budget.
+
+## How judges can test Self Agent ID
+1. Open Meno and **sign up** (Continue with Google, or email code).
+2. Go to **My ID** → choose **Passport** (or an EU ID card / Aadhaar) → **Verify with Self**.
+3. Scan the QR code with the **Self app** and hold your document to the phone so it reads the chip.
+4. Meno shows **Verified human owner ✓** with your Self Agent ID in the sidebar. From then on Meno signs its requests with that Self Agent ID and checks the passenger name before booking.
+
+Check whether your document is supported on [Self's coverage map](https://map.self.xyz). Unverified owners can still use Meno (with an "Unverified owner" label); turning on **Only book when I'm Self-verified** makes verification required.
+
+*(The Self flow is wired in Phase 6; until then the My ID screen shows the UI.)*
+
+## Safety
+- Meno never sees, stores or logs card numbers, CVV, site passwords, private keys, ID images or document numbers. It only gets Agent Vault placeholder tokens.
+- Email codes and session tokens are stored as hashes only.
+- Secrets live in `.env.local` (git-ignored). `.env.example` has empty values.
+
+## Run locally
+```powershell
+npm.cmd install
+npm.cmd run dev
 ```
+Copy `.env.example` to `.env.local` and fill it in. Checks: `npm.cmd test`, `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd run check:contrast`.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Airport data: [OurAirports](https://ourairports.com/data/) (public domain), built into `data/airports.json` by `scripts/build-airports.mjs`.

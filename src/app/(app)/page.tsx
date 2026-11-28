@@ -1,38 +1,62 @@
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, ExternalLink } from "lucide-react";
-import { Card, CardHeader, LinkButton, Meter, SampleBadge, Stat, StatusBadge, TrustBadge } from "@/components/ui";
+import { ArrowRight, ExternalLink, Plane } from "lucide-react";
+import { Card, CardHeader, EmptyState, LinkButton, Meter, Stat, StatusBadge, TrustBadge, Badge } from "@/components/ui";
 import { OnboardingChecklist } from "@/components/onboarding-checklist";
 import { ActivityList } from "@/components/activity-list";
-import { activity, bookings, onboarding, spend, toCurrency, trips, wallet } from "@/lib/sample-data";
+import { SampleToggle } from "@/components/sample-toggle";
+import { SelfBanner } from "@/components/self-banner";
+import { requireUser } from "@/server/auth/current";
+import { db } from "@/server/db";
+import { bestFare, hasSample, listActivity, listBookings, listTrips, x402SpentToday } from "@/server/repo";
+import { setupState } from "@/server/setup";
+import { walletBalances } from "@/server/celo";
+import { SETUP_STEPS } from "@/lib/setup-steps";
 import { dateTime, money, usdt } from "@/lib/format";
+import { FLIGHTS_X402_PRICE } from "@/lib/celo";
 
 export const metadata = { title: "Overview" };
 
-export default function OverviewPage() {
-  const pending = bookings.filter((b) => b.status === "approval");
-  const allDone = onboarding.every((s) => s.done);
+export default async function OverviewPage() {
+  const user = await requireUser();
+  const d = db();
+  const [setup, bal] = await Promise.all([setupState(d, user), walletBalances(user.wallet_address)]);
+  const trips = listTrips(d, user.id);
+  const pending = listBookings(d, user.id, "approval");
+  const activity = listActivity(d, user.id, { limit: 5 });
+  const spent = x402SpentToday(d, user.id);
+  const sample = hasSample(d, user.id);
+  const steps = SETUP_STEPS.map((s) => ({ key: s.key, label: s.label, done: setup[s.key] === "done", href: `/get-started?step=${s.key}`, hint: setup[s.key] === "skipped" ? "Skipped for now" : undefined }));
+  const allDone = steps.every((s) => s.done);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <TrustBadge />
-        <SampleBadge />
+        <SampleToggle has={sample} />
       </div>
+
+      {!user.self_verified && <SelfBanner />}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card>
-          <Stat label="Trips watched" value={trips.filter((t) => t.status !== "paused").length} hint={`${trips.length} trips in total`} />
+          <Stat label="Trips watched" value={trips.filter((t) => t.status !== "paused").length} hint={`${trips.length} trip${trips.length === 1 ? "" : "s"} in total`} />
         </Card>
         <Card>
           <Stat label="Waiting for your approval" value={pending.length} tone={pending.length ? "wait" : undefined} hint={pending.length ? "Approve in Agent Vault" : "Nothing waiting"} />
         </Card>
         <Card>
-          <Stat label="x402 spend today" value={usdt(spend.todayUsdt)} hint={`Cap ${usdt(spend.capUsdt)} · ${usdt(spend.perCallUsdt)} per check`} />
+          <Stat label="x402 spend today" value={usdt(spent)} hint={`Cap ${usdt(user.x402_daily_cap)} · ${usdt(FLIGHTS_X402_PRICE)} per check`} />
           <div className="mt-3">
-            <Meter value={spend.todayUsdt} max={spend.capUsdt} label="x402 spend today against daily cap" />
+            <Meter value={spent} max={user.x402_daily_cap || 0.25} label="x402 spend today against daily cap" />
           </div>
         </Card>
         <Card>
-          <Stat label="Wallet balance" value={usdt(wallet.balanceUsdt)} hint={`About ${Math.floor(wallet.balanceUsdt / spend.perCallUsdt)} fare checks left`} />
+          <Stat
+            label="Wallet balance"
+            value={bal ? usdt(bal.total) : "—"}
+            tone={bal && bal.total < 0.2 ? "bad" : undefined}
+            hint={bal ? `About ${Math.floor(bal.total / FLIGHTS_X402_PRICE)} fare checks` : user.wallet_address ? "Couldn't read Celo just now" : "Add your wallet address"}
+          />
         </Card>
       </div>
 
@@ -44,10 +68,10 @@ export default function OverviewPage() {
               <li key={b.id} className="flex flex-col gap-3 rounded-lg bg-wait-bg p-4 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-wait-fg">
-                    {b.route} · {money(b.totalUsd)}
+                    {b.route} · {money(b.total_usd)} {b.sample ? <Badge tone="idle">Sample data</Badge> : null}
                   </p>
                   <p className="text-sm text-wait-fg">
-                    {b.airline} {b.flight} · departs {dateTime(b.depart, b.tz)} local
+                    {b.airline} {b.flight} {b.depart && <>· departs {dateTime(b.depart, b.tz ?? "UTC")} local</>}
                   </p>
                 </div>
                 <LinkButton href="/approvals" className="w-full sm:w-auto">
@@ -61,52 +85,55 @@ export default function OverviewPage() {
 
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader title="Best fare per trip" sub="Cheapest valid fare by total price (with bags and fees) against your range" action={<Link href="/fare-watch" className="text-sm font-medium text-accent hover:underline">Fare watch</Link>} />
-          <ul className="divide-y divide-border">
-            {trips.map((t) => {
-              const best = t.bestUsd;
-              const span = t.maxUsd * 1.15 - t.minUsd * 0.85;
-              const pos = (v: number) => `${Math.max(0, Math.min(100, ((v - t.minUsd * 0.85) / span) * 100))}%`;
-              const over = best !== null && best > t.maxUsd;
-              const deal = best !== null && best <= t.minUsd;
-              return (
-                <li key={t.id} className="py-4 first:pt-0 last:pb-0">
-                  <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <p className="font-medium">
-                      {t.from.code} → {t.to.code}
-                      <span className="ml-2 text-sm font-normal text-muted">{t.name}</span>
+          <CardHeader
+            title="Best fare per trip"
+            sub="Cheapest valid fare by total price (with bags and fees) against your range"
+            action={trips.length ? <Link href="/fare-watch" className="text-sm font-medium text-accent hover:underline">Fare watch</Link> : undefined}
+          />
+          {trips.length === 0 ? (
+            <EmptyState
+              icon={Plane}
+              title="No trips yet. Create your first."
+              body="Set the route, dates and budget once. Meno watches the fares and pings you the moment the cheapest one fits."
+              action={<LinkButton href="/trips/new">Create a trip</LinkButton>}
+            />
+          ) : (
+            <ul className="divide-y divide-border">
+              {trips.map((t) => {
+                const best = bestFare(d, user.id, t.id);
+                const lo = t.min_price * 0.85, span = t.max_price * 1.15 - lo;
+                const pos = (v: number) => `${Math.max(0, Math.min(100, ((v - lo) / span) * 100))}%`;
+                const over = best !== null && best > t.max_price;
+                const deal = best !== null && best <= t.min_price;
+                return (
+                  <li key={t.id} className="py-4 first:pt-0 last:pb-0">
+                    <div className="mb-2 flex flex-wrap items-center gap-2">
+                      <p className="font-medium">
+                        {t.from_code} → {t.to_code}
+                        <span className="ml-2 text-sm font-normal text-muted">{t.name}</span>
+                      </p>
+                      {t.sample ? <Badge tone="idle">Sample data</Badge> : null}
+                      <span className="flex-1" />
+                      {deal ? <StatusBadge status="great-deal" /> : <StatusBadge status={t.status} />}
+                    </div>
+                    <div className="relative h-8" aria-hidden>
+                      <div className="absolute inset-x-0 top-3 h-2 rounded-full bg-surface-2" />
+                      <div className="absolute top-3 h-2 rounded-full bg-accent-soft" style={{ left: pos(t.min_price), right: `calc(100% - ${pos(t.max_price)})` }} />
+                      {best !== null && <div className={`absolute top-1 size-6 -translate-x-1/2 rounded-full border-2 border-surface ${over ? "bg-bad-dot" : "bg-accent"}`} style={{ left: pos(best) }} />}
+                    </div>
+                    <p className="text-sm text-muted">
+                      Best <span className="font-semibold text-fg">{best !== null ? money(best) : "none yet"}</span> · range {money(t.min_price)}–{money(t.max_price)}
+                      {t.currency !== "USD" && <> (shown in USD; {t.currency} with live rates from Phase 4)</>}
+                      {over && <span className="text-bad-fg"> · over your max, not booked</span>}
                     </p>
-                    <span className="flex-1" />
-                    {deal ? <StatusBadge status="great-deal" /> : <StatusBadge status={t.status} />}
-                  </div>
-                  <div className="relative h-8" aria-hidden>
-                    <div className="absolute inset-x-0 top-3 h-2 rounded-full bg-surface-2" />
-                    <div className="absolute top-3 h-2 rounded-full bg-accent-soft" style={{ left: pos(t.minUsd), right: `calc(100% - ${pos(t.maxUsd)})` }} />
-                    {best !== null && (
-                      <div className={`absolute top-1 size-6 -translate-x-1/2 rounded-full border-2 border-surface ${over ? "bg-bad-dot" : "bg-accent"}`} style={{ left: pos(best) }} />
-                    )}
-                  </div>
-                  <p className="text-sm text-muted">
-                    Best <span className="font-semibold text-fg">{best !== null ? money(best) : "none yet"}</span>
-                    {best !== null && t.currency !== "USD" && <> ({money(toCurrency(best, t.currency), t.currency)})</>} · range {money(t.minUsd)}–{money(t.maxUsd)}
-                    {over && <span className="text-bad-fg"> · over your max, not booked</span>}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Card>
 
-        {allDone ? (
-          <Card>
-            <CardHeader title="All set" />
-            <p className="flex items-center gap-2 text-sm text-ok-fg">
-              <CheckCircle2 aria-hidden className="size-5" /> Meno is ready to book for you.
-            </p>
-          </Card>
-        ) : (
-          <OnboardingChecklist steps={onboarding} />
-        )}
+        {!allDone && <OnboardingChecklist steps={steps} />}
       </div>
 
       <Card>
@@ -118,7 +145,7 @@ export default function OverviewPage() {
             </Link>
           }
         />
-        <ActivityList items={activity.slice(0, 5)} />
+        {activity.length ? <ActivityList items={activity} timeZone={user.timezone} /> : <p className="text-sm text-muted">Nothing yet. Every step Meno takes will show up here.</p>}
       </Card>
     </div>
   );

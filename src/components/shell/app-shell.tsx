@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, Menu, RefreshCw, X } from "lucide-react";
 import { Sidebar, type ProfileInfo } from "./sidebar";
-import { ThemeToggle } from "@/components/theme";
+import { ThemeAccountSync, ThemeToggle } from "@/components/theme";
+import { saveThemeAction, updateSettingsAction } from "@/app/(app)/actions";
 import { titleFor } from "@/lib/nav";
 import type { MenoState } from "@/components/logo";
 
@@ -15,8 +16,12 @@ export function AppShell({
   approvals,
   unread,
   profile,
+  accountTheme,
+  accountTz,
 }: {
   children: ReactNode;
+  accountTheme: string;
+  accountTz: string;
   state: MenoState;
   approvals: number;
   unread: number;
@@ -27,6 +32,13 @@ export function AppShell({
   const [checking, setChecking] = useState(false);
   const [msg, setMsg] = useState("");
   const menuBtn = useRef<HTMLButtonElement>(null);
+
+  // New accounts start on UTC: adopt the browser time zone once, so the 21:00 summary is the user's own 21:00.
+  useEffect(() => {
+    if (accountTz !== "UTC") return;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz && tz !== "UTC") void updateSettingsAction({ timezone: tz });
+  }, [accountTz]);
 
   // close the mobile drawer on Escape
   useEffect(() => {
@@ -42,19 +54,20 @@ export function AppShell({
   }, [open]);
 
   function checkNow() {
-    // MOCK: the real agent loop (paid x402 check, capped) arrives in Phase 4.
+    // The real agent loop (paid x402 check, capped, with your OK) arrives in Phase 4.
     setChecking(true);
     setMsg("");
     setTimeout(() => {
       setChecking(false);
-      setMsg("MOCK: no paid call made. Live fare checks arrive in Phase 4.");
-    }, 900);
+      setMsg("Live fare checks arrive in Phase 4. No paid call was made.");
+    }, 600);
   }
 
   const title = titleFor(pathname);
 
   return (
     <div className="min-h-dvh">
+      <ThemeAccountSync accountTheme={accountTheme} save={saveThemeAction} />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2">
         Skip to content
       </a>

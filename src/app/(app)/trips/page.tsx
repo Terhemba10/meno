@@ -1,22 +1,26 @@
 import Link from "next/link";
-import { Moon, Pause, Pencil, Plane, Plus, Trash2 } from "lucide-react";
-import { Card, EmptyState, LinkButton, PageIntro, SampleBadge, StatusBadge } from "@/components/ui";
-import { toCurrency, trips } from "@/lib/sample-data";
+import { Moon, Plane, Plus } from "lucide-react";
+import { Badge, Card, EmptyState, LinkButton, PageIntro, StatusBadge } from "@/components/ui";
+import { TripActions } from "./trip-actions";
+import { requireUser } from "@/server/auth/current";
+import { db } from "@/server/db";
+import { bestFare, lastCheck, listTrips } from "@/server/repo";
 import { dateTime, money } from "@/lib/format";
 
 export const metadata = { title: "Trips" };
 
-export default function TripsPage() {
+const fmt = (d: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(d + "T00:00:00Z"));
+
+export default async function TripsPage() {
+  const user = await requireUser();
+  const trips = listTrips(db(), user.id);
   return (
     <div>
       <PageIntro
         right={
-          <div className="flex items-center gap-2">
-            <SampleBadge />
-            <LinkButton href="/trips/new">
-              <Plus aria-hidden className="size-4" /> New trip
-            </LinkButton>
-          </div>
+          <LinkButton href="/trips/new">
+            <Plus aria-hidden className="size-4" /> New trip
+          </LinkButton>
         }
       >
         Set a trip once. Meno watches every trip on its own and asks you before it pays.
@@ -31,87 +35,81 @@ export default function TripsPage() {
         />
       ) : (
         <ul className="grid gap-4 lg:grid-cols-2">
-          {trips.map((t) => (
-            <li key={t.id}>
-              <Card className="h-full">
-                <div className="flex flex-wrap items-start gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-lg font-semibold">
-                      {t.from.city} ({t.from.code}) → {t.to.city} ({t.to.code})
-                    </p>
-                    <p className="text-sm text-muted">
-                      {t.name} · {t.persona}
-                    </p>
+          {trips.map((t) => {
+            const best = bestFare(db(), user.id, t.id);
+            const check = lastCheck(db(), user.id, t.id);
+            return (
+              <li key={t.id}>
+                <Card className="h-full">
+                  <div className="flex flex-wrap items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-lg font-semibold">
+                        {t.from_city} ({t.from_code}) → {t.to_city} ({t.to_code})
+                      </p>
+                      <p className="text-sm text-muted">{t.name}</p>
+                    </div>
+                    {t.sample ? <Badge tone="idle">Sample data</Badge> : null}
+                    <StatusBadge status={t.status} />
                   </div>
-                  <StatusBadge status={t.status} />
-                </div>
 
-                <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
-                  <div>
-                    <dt className="text-muted">Dates</dt>
-                    <dd>
-                      {t.dateFrom.slice(5)} to {t.dateTo.slice(5)}
-                      {t.tripType === "round" && t.returnFrom && <> · back {t.returnFrom.slice(5)}</>}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">Travellers</dt>
-                    <dd>
-                      {t.adults} adult · {t.cabin}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">Rules</dt>
-                    <dd>
-                      ≤{t.maxStops} stop · ≤{t.maxLayoverH}h layover
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">Night window</dt>
-                    <dd className="inline-flex items-center gap-1">
-                      <Moon aria-hidden className="size-3.5" /> {t.nightFrom}–{t.nightTo} {t.from.code} time
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">Price range</dt>
-                    <dd>
-                      {money(t.minUsd)}–{money(t.maxUsd)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">Best so far</dt>
-                    <dd className="font-semibold">
-                      {t.bestUsd !== null ? (
-                        <>
-                          {money(t.bestUsd)}
-                          {t.currency !== "USD" && <span className="font-normal text-muted"> · {money(toCurrency(t.bestUsd, t.currency), t.currency)}</span>}
-                        </>
-                      ) : (
-                        "—"
-                      )}
-                    </dd>
-                  </div>
-                </dl>
-                <p className="mt-3 text-sm text-muted">Last check {dateTime(t.lastCheck)} UTC</p>
+                  <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
+                    <div>
+                      <dt className="text-muted">Depart</dt>
+                      <dd>
+                        {fmt(t.date_from)} – {fmt(t.date_to)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">{t.trip_type === "round" ? "Return" : "Trip"}</dt>
+                      <dd>{t.trip_type === "round" && t.return_from && t.return_to ? `${fmt(t.return_from)} – ${fmt(t.return_to)}` : "One-way"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">Travellers</dt>
+                      <dd>
+                        {t.adults} adult{t.adults > 1 ? "s" : ""} · {t.cabin}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">Rules</dt>
+                      <dd>
+                        {t.max_stops === 0 ? "Direct" : `≤${t.max_stops} stop${t.max_stops > 1 ? "s" : ""}`} · ≤{t.max_layover_h}h layover
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">Night window</dt>
+                      <dd className="inline-flex items-center gap-1">
+                        {t.night_from ? (
+                          <>
+                            <Moon aria-hidden className="size-3.5" /> {t.night_from}–{t.night_to} {t.from_code} time
+                          </>
+                        ) : (
+                          "Any time"
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">Price range ({t.currency})</dt>
+                      <dd>
+                        {money(t.min_price, t.currency)}–{money(t.max_price, t.currency)}
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="mt-3 text-sm text-muted">
+                    Best so far <span className="font-semibold text-fg">{best !== null ? money(best) : "—"}</span> ·{" "}
+                    {check ? `last check ${dateTime(check.at, user.timezone)}` : "not checked yet"}
+                  </p>
 
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
-                  <LinkButton href="/trips/new" variant="secondary">
-                    <Pencil aria-hidden className="size-4" /> Edit
-                  </LinkButton>
-                  <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-medium hover:bg-surface-2">
-                    <Pause aria-hidden className="size-4" /> {t.status === "paused" ? "Resume" : "Pause"}
-                  </button>
-                  <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium text-bad-fg hover:bg-bad-bg">
-                    <Trash2 aria-hidden className="size-4" /> Delete
-                  </button>
-                  <span className="flex-1" />
-                  <Link href="/fare-watch" className="self-center text-sm font-medium text-accent hover:underline">
-                    Price history
-                  </Link>
-                </div>
-              </Card>
-            </li>
-          ))}
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+                    <TripActions id={t.id} paused={t.status === "paused"} />
+                    <span className="flex-1" />
+                    <Link href="/fare-watch" className="self-center text-sm font-medium text-accent hover:underline">
+                      Price history
+                    </Link>
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

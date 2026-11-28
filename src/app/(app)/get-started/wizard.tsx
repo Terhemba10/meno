@@ -1,118 +1,93 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { CheckCircle2, ChevronLeft, ChevronRight, Circle, CircleDashed, ExternalLink } from "lucide-react";
 import { Button, Card, Meter, MockBadge, TrustBadge } from "@/components/ui";
-import { CardPanel, DoneLine, EmailPanel, LoginPanel, SelfPanel, Steps, TelegramPanel, VaultPanel, WalletPanel } from "@/components/setup/panels";
+import { CardPanel, DoneLine, LoginPanel, SelfPanel, Steps, TelegramPanel, VaultPanel } from "@/components/setup/panels";
+import { WalletFunding, type BalancesView } from "@/components/setup/wallet-card";
+import { WalletAddressForm } from "@/components/setup/wallet-address-form";
 import { TripForm } from "../trips/new/trip-form";
 import { AGENT_VAULT_DASHBOARD, SETUP_STEPS, type StepKey } from "@/lib/setup-steps";
-import { wallet } from "@/lib/sample-data";
+import { skipStepAction } from "../actions";
 
 type State = "done" | "skipped" | "todo";
-const KEY = "meno-setup-mock"; // MOCK: Phase 3 stores progress on the account
 
-const defaults = () =>
-  Object.fromEntries(SETUP_STEPS.map((s) => [s.key, s.key === "email" ? "done" : "todo"])) as Record<StepKey, State>;
+/** Steps whose detection is still simulated in this phase (labelled MOCK in their panels). */
+const LATER: Partial<Record<StepKey, string>> = { self: "Phase 6", vault: "Phase 4", card: "Phase 4", login: "Phase 4", telegram: "Phase 5" };
 
-// Saved progress as an external store: the server snapshot is "{}", so server and client HTML match.
-const listeners = new Set<() => void>();
-const store = {
-  subscribe(cb: () => void) {
-    listeners.add(cb);
-    window.addEventListener("storage", cb);
-    return () => {
-      listeners.delete(cb);
-      window.removeEventListener("storage", cb);
-    };
-  },
-  get() {
-    try {
-      return localStorage.getItem(KEY) ?? "{}";
-    } catch {
-      return "{}";
-    }
-  },
-  server: () => "{}",
-};
+export function Wizard({
+  initial,
+  state,
+  email,
+  wallet,
+  balances,
+  tripMax,
+}: {
+  initial?: StepKey;
+  state: Record<StepKey, State>;
+  email: string;
+  wallet: string | null;
+  balances: BalancesView;
+  tripMax: number | null;
+}) {
+  const firstOpen = SETUP_STEPS.find((x) => state[x.key] === "todo")?.key ?? SETUP_STEPS.find((x) => state[x.key] !== "done")?.key ?? "trip";
+  const [current, setCurrent] = useState<StepKey>(initial ?? firstOpen);
+  // UI-only progress for steps that are simulated until their phase (never written to the database)
+  const [simulated, setSimulated] = useState<Partial<Record<StepKey, boolean>>>({});
+  const [pending, start] = useTransition();
 
-function parse(raw: string): Record<StepKey, State> {
-  try {
-    return { ...defaults(), ...JSON.parse(raw) };
-  } catch {
-    return defaults();
-  }
-}
-
-export function Wizard({ initial }: { initial?: StepKey }) {
-  const raw = useSyncExternalStore(store.subscribe, store.get, store.server);
-  const s = useMemo(() => parse(raw), [raw]);
-  const [chosen, setCurrent] = useState<StepKey | undefined>(initial);
-  const [walletReady, setWalletReady] = useState(false);
-  const current: StepKey = chosen ?? SETUP_STEPS.find((x) => s[x.key] !== "done")?.key ?? "trip";
-
-  function set(k: StepKey, v: State) {
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ ...parse(store.get()), [k]: v }));
-    } catch {}
-    listeners.forEach((l) => l());
-  }
+  const st = (k: StepKey): State => (state[k] === "done" || simulated[k] ? "done" : state[k]);
   const idx = SETUP_STEPS.findIndex((x) => x.key === current);
   const step = SETUP_STEPS[idx];
-  const done = SETUP_STEPS.filter((x) => s[x.key] === "done").length;
+  const done = SETUP_STEPS.filter((x) => st(x.key) === "done").length;
 
+  const go = (k: StepKey) => setCurrent(k);
   function next() {
-    const after = SETUP_STEPS.slice(idx + 1).find((x) => s[x.key] !== "done") ?? SETUP_STEPS.find((x) => s[x.key] !== "done");
-    if (after) setCurrent(after.key);
+    const after = SETUP_STEPS.slice(idx + 1).find((x) => st(x.key) !== "done") ?? SETUP_STEPS.find((x) => st(x.key) !== "done");
+    if (after) go(after.key);
   }
-  const complete = (k: StepKey) => () => {
-    set(k, "done");
-    setTimeout(next, 600);
+  const simulate = (k: StepKey) => () => {
+    setSimulated((p) => ({ ...p, [k]: true }));
+    setTimeout(next, 500);
   };
 
   const panels: Record<StepKey, React.ReactNode> = {
-    email: <EmailPanel done={s.email === "done"} onDone={complete("email")} />,
-    self: <SelfPanel done={s.self === "done"} onDone={complete("self")} />,
-    vault: <VaultPanel done={s.vault === "done"} onDone={complete("vault")} />,
-    card: <CardPanel done={s.card === "done"} onDone={complete("card")} />,
-    login: <LoginPanel done={s.login === "done"} onDone={complete("login")} />,
-    telegram: <TelegramPanel done={s.telegram === "done"} onDone={complete("telegram")} />,
-    wallet:
-      s.wallet !== "done" && !walletReady ? (
-        <div className="space-y-4">
-          <p className="text-sm">First, turn on your Agent Vault wallet. It&apos;s free.</p>
-          <Steps
-            items={[
-              <>In Agent Vault, open <strong>Vault → Wallet</strong>.</>,
-              <>Tick <strong>I understand and accept these terms</strong> and click <strong>Set up wallet</strong>.</>,
-              "Come back here. Meno checks by itself.",
-            ]}
-          />
-          <Button type="button" onClick={() => window.open(AGENT_VAULT_DASHBOARD, "agentvault", "popup,width=520,height=780")}>
-            Open Agent Vault Wallet <ExternalLink aria-hidden className="size-4" />
-          </Button>
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border p-3">
-            <MockBadge what="UI only" />
-            <Button type="button" variant="secondary" onClick={() => setWalletReady(true)}>
-              Simulate wallet set up
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <WalletPanel done={s.wallet === "done"} onDone={complete("wallet")} address={wallet.address} balance={s.wallet === "done" ? wallet.balanceUsdt : 0} />
-      ),
-    trip: s.trip === "done" ? <DoneLine>Your first trip is being watched.</DoneLine> : <TripForm compact onDone={complete("trip")} />,
+    email: <DoneLine>Email confirmed: {email}. Email alerts go here.</DoneLine>,
+    self: <SelfPanel done={st("self") === "done"} onDone={simulate("self")} />,
+    vault: <VaultPanel done={st("vault") === "done"} onDone={simulate("vault")} />,
+    card: <CardPanel done={st("card") === "done"} onDone={simulate("card")} tripMax={tripMax ?? 1200} />,
+    login: <LoginPanel done={st("login") === "done"} onDone={simulate("login")} />,
+    telegram: <TelegramPanel done={st("telegram") === "done"} onDone={simulate("telegram")} />,
+    wallet: wallet ? (
+      <div className="space-y-4">
+        {st("wallet") === "done" && <DoneLine>Wallet funded. Fare checks can be paid.</DoneLine>}
+        <WalletFunding address={wallet} balances={balances} />
+        {st("wallet") !== "done" && <p className="text-sm text-muted">This step turns ✓ when Meno sees a balance on Celo. Reload the page after sending.</p>}
+      </div>
+    ) : (
+      <div className="space-y-4">
+        <Steps
+          items={[
+            <>In Agent Vault, open <strong>Vault → Wallet</strong>. If it&apos;s new, tick <strong>I understand and accept these terms</strong> and click <strong>Set up wallet</strong>.</>,
+            <>Copy the wallet <strong>Address</strong> and paste it below, once.</>,
+          ]}
+        />
+        <Button type="button" variant="secondary" onClick={() => window.open(AGENT_VAULT_DASHBOARD, "agentvault", "popup,width=520,height=780")}>
+          Open Agent Vault Wallet <ExternalLink aria-hidden className="size-4" />
+        </Button>
+        <WalletAddressForm />
+      </div>
+    ),
+    trip: st("trip") === "done" ? <DoneLine>Your first trip is being watched.</DoneLine> : <TripForm compact redirectTo="/get-started" />,
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="max-w-2xl text-sm text-muted">
-          Everything happens here, step by step. Skip any step and come back later. Meno never asks for your card number, CVV, site passwords or keys.
-        </p>
-        <MockBadge what="progress saved in this browser only" />
-      </div>
+      <p className="max-w-2xl text-sm text-muted">
+        Everything happens here, step by step. Skip any step and come back later. Meno never asks for your card number, CVV, site passwords or keys.
+      </p>
 
       <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
         <Card className="h-fit p-4">
@@ -124,19 +99,19 @@ export function Wizard({ initial }: { initial?: StepKey }) {
           </div>
           <ol className="mt-4 space-y-1">
             {SETUP_STEPS.map((x, i) => {
-              const st = s[x.key];
+              const s = st(x.key);
               const on = x.key === current;
               return (
                 <li key={x.key}>
                   <button
                     type="button"
-                    onClick={() => setCurrent(x.key)}
+                    onClick={() => go(x.key)}
                     aria-current={on ? "step" : undefined}
                     className={clsx("flex min-h-10 w-full items-center gap-3 rounded-lg px-2 text-left text-sm", on ? "bg-accent-soft font-semibold text-accent-soft-fg" : "hover:bg-surface-2")}
                   >
-                    {st === "done" ? (
+                    {s === "done" ? (
                       <CheckCircle2 aria-hidden className="size-5 shrink-0 text-ok-fg" />
-                    ) : st === "skipped" ? (
+                    ) : s === "skipped" ? (
                       <CircleDashed aria-hidden className="size-5 shrink-0 text-wait-fg" />
                     ) : (
                       <Circle aria-hidden className="size-5 shrink-0 text-muted" />
@@ -144,7 +119,7 @@ export function Wizard({ initial }: { initial?: StepKey }) {
                     <span className="flex-1">
                       {i + 1}. {x.short}
                     </span>
-                    <span className="sr-only">{st === "done" ? "done" : st === "skipped" ? "skipped" : "to do"}</span>
+                    <span className="sr-only">{s === "done" ? "done" : s === "skipped" ? "skipped" : "to do"}</span>
                   </button>
                 </li>
               );
@@ -153,34 +128,38 @@ export function Wizard({ initial }: { initial?: StepKey }) {
         </Card>
 
         <Card>
-          <div className="mb-4 flex items-start gap-3">
+          <div className="mb-4 flex flex-wrap items-start gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-soft text-accent-soft-fg">
               <step.icon aria-hidden className="size-5" />
             </span>
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-sm text-muted">
                 Step {idx + 1} of {SETUP_STEPS.length}
               </p>
               <h2 className="text-xl font-semibold">{step.label}</h2>
               <p className="text-sm text-muted">{step.why}</p>
             </div>
+            {LATER[current] && <MockBadge what={`detection arrives in ${LATER[current]}`} />}
           </div>
 
           {panels[current]}
 
           <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-border pt-4">
-            <Button type="button" variant="ghost" disabled={idx === 0} onClick={() => setCurrent(SETUP_STEPS[idx - 1].key)}>
+            <Button type="button" variant="ghost" disabled={idx === 0} onClick={() => go(SETUP_STEPS[idx - 1].key)}>
               <ChevronLeft aria-hidden className="size-4" /> Back
             </Button>
             <span className="flex-1" />
-            {s[current] !== "done" && (
+            {st(current) !== "done" && (
               <Button
                 type="button"
                 variant="secondary"
-                onClick={() => {
-                  set(current, "skipped");
-                  next();
-                }}
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    await skipStepAction(current, true);
+                    next();
+                  })
+                }
               >
                 Skip for now
               </Button>
@@ -191,7 +170,7 @@ export function Wizard({ initial }: { initial?: StepKey }) {
               </Link>
             ) : (
               idx < SETUP_STEPS.length - 1 && (
-                <Button type="button" variant={s[current] === "done" ? "primary" : "ghost"} onClick={() => setCurrent(SETUP_STEPS[idx + 1].key)}>
+                <Button type="button" variant={st(current) === "done" ? "primary" : "ghost"} onClick={() => go(SETUP_STEPS[idx + 1].key)}>
                   Next <ChevronRight aria-hidden className="size-4" />
                 </Button>
               )

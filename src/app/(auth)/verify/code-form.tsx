@@ -1,18 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Button, Card, MockBadge } from "@/components/ui";
+import { Button, Card } from "@/components/ui";
+import { requestCodeAction, verifyCodeAction } from "../actions";
 
 const LEN = 6;
 const COOLDOWN = 60;
 
 export function CodeForm({ email, next }: { email: string; next: string }) {
-  const router = useRouter();
   const [digits, setDigits] = useState<string[]>(Array(LEN).fill(""));
   const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
   const [left, setLeft] = useState(COOLDOWN);
+  const [pending, start] = useTransition();
   const refs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
@@ -24,7 +25,6 @@ export function CodeForm({ email, next }: { email: string; next: string }) {
   function setAt(i: number, v: string) {
     const clean = v.replace(/\D/g, "");
     if (clean.length > 1) {
-      // pasted the whole code
       const all = clean.slice(0, LEN).split("");
       setDigits(Array.from({ length: LEN }, (_, k) => all[k] ?? ""));
       refs.current[Math.min(all.length, LEN - 1)]?.focus();
@@ -49,8 +49,15 @@ export function CodeForm({ email, next }: { email: string; next: string }) {
           e.preventDefault();
           if (code.length !== LEN) return setError("Enter all 6 digits.");
           setError("");
-          // MOCK: Phase 3 checks a hashed, one-time code (5 tries max)
-          router.push(next);
+          setInfo("");
+          start(async () => {
+            const r = await verifyCodeAction(email, code, next); // redirects on success
+            if (r && !r.ok) {
+              setError(r.message ?? "That didn't work.");
+              setDigits(Array(LEN).fill(""));
+              refs.current[0]?.focus();
+            }
+          });
         }}
       >
         <fieldset>
@@ -82,16 +89,33 @@ export function CodeForm({ email, next }: { email: string; next: string }) {
             {error}
           </p>
         )}
-        <Button type="submit" className="w-full">
-          Continue
+        {info && (
+          <p role="status" className="text-sm text-ok-fg">
+            {info}
+          </p>
+        )}
+        <Button type="submit" className="w-full" disabled={pending}>
+          {pending ? "Checking…" : "Continue"}
         </Button>
       </form>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
         <button
           type="button"
-          disabled={left > 0}
-          onClick={() => setLeft(COOLDOWN)}
+          disabled={left > 0 || pending}
+          onClick={() =>
+            start(async () => {
+              setError("");
+              const r = await requestCodeAction(email);
+              if (r.ok) {
+                setInfo("New code sent. The old one no longer works.");
+                setLeft(COOLDOWN);
+              } else {
+                setError(r.message ?? "Couldn't send a new code.");
+                if (r.retryInSec) setLeft(Math.min(r.retryInSec, 15 * 60));
+              }
+            })
+          }
           className="min-h-10 font-medium text-accent hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
         >
           {left > 0 ? `Resend code in ${left}s` : "Resend code"}
@@ -99,9 +123,6 @@ export function CodeForm({ email, next }: { email: string; next: string }) {
         <Link href="/sign-in" className="min-h-10 content-center text-muted hover:text-fg">
           Use a different email
         </Link>
-      </div>
-      <div className="mt-4 flex justify-center">
-        <MockBadge what="any 6 digits work until Phase 3" />
       </div>
     </Card>
   );

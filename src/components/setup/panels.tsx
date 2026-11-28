@@ -7,14 +7,13 @@
  *  - Agent Vault: OAuth sign-in, then get_token_catalog polling for cards/logins/wallets (Phase 4)
  *  - Telegram: t.me/<bot>?start=<one-time token>, linked by the bot webhook (Phase 5)
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { QRCodeSVG } from "qrcode.react";
-import { AlertTriangle, CheckCircle2, Copy, ExternalLink, Loader2, Smartphone } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, Smartphone } from "lucide-react";
 import { Button, MockBadge } from "@/components/ui";
 import { Field, Select } from "@/components/forms";
-import { AGENT_VAULT_DASHBOARD, USDT_FAUCET, USDT_FAUCET_CODE } from "@/lib/setup-steps";
-import { usdt } from "@/lib/format";
+import { AGENT_VAULT_DASHBOARD } from "@/lib/setup-steps";
 
 export type PanelProps = { done: boolean; onDone: () => void };
 
@@ -248,6 +247,7 @@ export function CardPanel({ done, onDone, tripMax = 1200 }: PanelProps & { tripM
           <input type="checkbox" className="mt-1 size-4 accent-[var(--accent)]" checked={limitsConfirmed} onChange={(e) => setLimitsConfirmed(e.target.checked)} />
           I&apos;ve set my limits in Agent Vault
         </label>
+        <p className="mt-1 text-sm text-muted">Then record the values on <a href="/spending-rules" className="font-medium text-accent underline">Spending rules</a> so Meno can show them.</p>
         <p className="mt-1 text-sm text-muted">Agent Vault doesn&apos;t let apps read limits, so you confirm this step yourself. Agent Vault still enforces your limits on every payment.</p>
         <Button type="button" className="mt-4" disabled={!cardSeen || !limitsConfirmed} onClick={onDone}>
           Done
@@ -307,61 +307,6 @@ export function TelegramPanel({ done, onDone }: PanelProps) {
           <Simulate onClick={onDone} label="Simulate Start tapped" />
         </>
       )}
-    </div>
-  );
-}
-
-/* ---------- 7. Wallet ---------- */
-export function WalletPanel({ done, onDone, address, balance }: PanelProps & { address: string; balance: number }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(t);
-  }, [copied]);
-  return (
-    <div className="space-y-4">
-      <p className="flex items-start gap-3 rounded-xl border-2 border-bad-dot bg-bad-bg p-4 text-base font-semibold text-bad-fg" role="alert">
-        <AlertTriangle aria-hidden className="mt-0.5 size-6 shrink-0" />
-        Send only USD₮, USDC or USA₮ on the CELO network. Anything else, or any other network, may be lost.
-      </p>
-      <div className="flex flex-col gap-4 sm:flex-row">
-        <div className="self-start rounded-xl bg-white p-3 ring-1 ring-border" aria-label="Wallet address QR code">
-          <QRCodeSVG value={address} size={152} />
-        </div>
-        <div className="min-w-0 space-y-3">
-          <p className="text-sm text-muted">Your Agent Vault wallet on Celo</p>
-          <p className="break-all font-mono text-sm">{address}</p>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              navigator.clipboard?.writeText(address).then(() => setCopied(true), () => setCopied(false));
-            }}
-          >
-            <Copy aria-hidden className="size-4" /> {copied ? "Copied" : "Copy address"}
-          </Button>
-          <p className="text-sm">
-            Balance <span className="font-semibold">{usdt(balance)}</span>
-            {balance < 0.2 && <span className="ml-2 text-bad-fg">Low: add funds</span>}
-          </p>
-        </div>
-      </div>
-      <Steps
-        items={[
-          <>On an exchange, withdraw USD₮ and choose the <strong>Celo</strong> network. Send a tiny test amount first.</>,
-          "Paste the address above as the destination. 1–2 USD₮ pays for about 40–80 fare checks.",
-          <>
-            Just testing? Claim 0.10 USD₮ from the{" "}
-            <a href={USDT_FAUCET} target="_blank" rel="noreferrer" className="font-medium text-accent underline">
-              hackathon faucet
-            </a>{" "}
-            with code <span className="font-mono">{USDT_FAUCET_CODE}</span>.
-          </>,
-        ]}
-      />
-      {!done && <Simulate onClick={onDone} label="Simulate funds arrived" />}
-      {done && <DoneLine>Wallet funded.</DoneLine>}
     </div>
   );
 }

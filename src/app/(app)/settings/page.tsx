@@ -1,7 +1,34 @@
 import { SettingsView } from "./settings-view";
+import { requireUser } from "@/server/auth/current";
+import { db } from "@/server/db";
+import { hasSample, notificationPrefs } from "@/server/repo";
+import { setupState } from "@/server/setup";
 
 export const metadata = { title: "Settings" };
 
-export default function SettingsPage() {
-  return <SettingsView />;
+export default async function SettingsPage() {
+  const u = await requireUser();
+  const d = db();
+  return (
+    <SettingsView
+      user={{
+        name: u.name ?? "",
+        email: u.email,
+        timezone: u.timezone,
+        display_currency: u.display_currency,
+        paused: !!u.paused,
+        check_interval_h: u.check_interval_h,
+        x402_daily_cap: u.x402_daily_cap,
+        approval_timer_min: u.approval_timer_min,
+        summary_time: u.summary_time,
+        send_everything: !!u.send_everything,
+        llm_provider: u.llm_provider,
+        telegram: !!u.telegram_chat_id,
+      }}
+      prefs={notificationPrefs(d, u.id)}
+      setup={await setupState(d, u)}
+      hasSample={hasSample(d, u.id)}
+      erc8004Id={process.env.MENO_ERC8004_AGENT_ID || null}
+    />
+  );
 }

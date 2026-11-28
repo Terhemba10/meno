@@ -1,13 +1,15 @@
 import { CalendarCheck } from "lucide-react";
-import { Card, EmptyState, PageIntro, SampleBadge, StatusBadge } from "@/components/ui";
+import { Badge, Card, EmptyState, PageIntro, StatusBadge } from "@/components/ui";
 import { Tabs } from "@/components/tabs";
 import { ApprovalTimer } from "@/components/approval-timer";
-import { bookings, type Booking, type BookingStatus } from "@/lib/sample-data";
+import { requireUser } from "@/server/auth/current";
+import { db } from "@/server/db";
+import { listBookings, type BookingRow } from "@/server/repo";
 import { dateTime, money } from "@/lib/format";
 
 export const metadata = { title: "Bookings" };
 
-const TABS: { key: BookingStatus; label: string; empty: string }[] = [
+const TABS: { key: BookingRow["status"]; label: string; empty: string }[] = [
   { key: "prepared", label: "Prepared", empty: "Nothing prepared. Meno prepares a booking when a fare fits your rules." },
   { key: "approval", label: "Waiting approval", empty: "Nothing is waiting for you." },
   { key: "approved", label: "Approved", empty: "No approved bookings in progress." },
@@ -16,18 +18,20 @@ const TABS: { key: BookingStatus; label: string; empty: string }[] = [
   { key: "denied", label: "Denied", empty: "You haven't denied anything." },
 ];
 
-function BookingRow({ b }: { b: Booking }) {
+function BookingRowView({ b, tz }: { b: BookingRow; tz: string }) {
   return (
     <Card className={b.status === "blocked" ? "border-bad-dot/50" : undefined}>
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="font-semibold">
-            {b.route} · {b.airline} {b.flight}
+            {b.route} · {b.airline} {b.flight} {b.sample ? <Badge tone="idle">Sample data</Badge> : null}
           </p>
-          <p className="text-sm text-muted">Departs {dateTime(b.depart, b.tz)} local · via {b.site} · paid with {b.card} through Agent Vault</p>
+          <p className="text-sm text-muted">
+            {b.depart && <>Departs {dateTime(b.depart, b.tz ?? "UTC")} local · </>}via {b.site ?? "—"} · paid with {b.card_label ?? "AV-CARD"} through Agent Vault
+          </p>
         </div>
         <div className="text-right">
-          <p className="text-lg font-semibold">{money(b.totalUsd)}</p>
+          <p className="text-lg font-semibold">{money(b.total_usd)}</p>
           <StatusBadge status={b.status} />
         </div>
       </div>
@@ -38,22 +42,25 @@ function BookingRow({ b }: { b: Booking }) {
           </span>
         )}
         {b.reason && <span className={b.status === "blocked" ? "font-medium text-bad-fg" : "text-muted"}>{b.reason}</span>}
-        {b.status === "approval" && b.approvalDeadline && <ApprovalTimer deadline={b.approvalDeadline} startedAt={b.preparedAt} sampleNow="2026-11-28T20:52:00Z" />}
-        <span className="text-muted">Prepared {dateTime(b.preparedAt)} UTC</span>
+        {b.status === "approval" && b.approval_deadline && <ApprovalTimer deadline={b.approval_deadline} startedAt={b.prepared_at} />}
+        <span className="text-muted">Prepared {dateTime(b.prepared_at, tz)}</span>
       </div>
     </Card>
   );
 }
 
-export default function BookingsPage() {
+export default async function BookingsPage() {
+  const user = await requireUser();
+  const all = listBookings(db(), user.id);
+  const firstWithItems = TABS.find((t) => all.some((b) => b.status === t.key))?.key ?? "approval";
   return (
     <div>
-      <PageIntro right={<SampleBadge />}>Every booking Meno prepared and what happened to it. Only your approval in Agent Vault pays.</PageIntro>
+      <PageIntro>Every booking Meno prepared and what happened to it. Only your approval in Agent Vault pays.</PageIntro>
       <Tabs
         label="Booking status"
-        initial="approval"
+        initial={all.some((b) => b.status === "approval") ? "approval" : firstWithItems}
         tabs={TABS.map((t) => {
-          const list = bookings.filter((b) => b.status === t.key);
+          const list = all.filter((b) => b.status === t.key);
           return {
             key: t.key,
             label: t.label,
@@ -62,7 +69,7 @@ export default function BookingsPage() {
               <ul className="space-y-4">
                 {list.map((b) => (
                   <li key={b.id}>
-                    <BookingRow b={b} />
+                    <BookingRowView b={b} tz={user.timezone} />
                   </li>
                 ))}
               </ul>

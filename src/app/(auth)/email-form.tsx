@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Mail } from "lucide-react";
-import { Button, Card, MockBadge } from "@/components/ui";
+import { AlertTriangle, Mail } from "lucide-react";
+import { Button, Card } from "@/components/ui";
 import { Field, Input } from "@/components/forms";
+import { requestCodeAction } from "./actions";
 
 function GoogleIcon() {
+  // Google's brand mark keeps its official colours (the only fixed colours in the UI)
   return (
     <svg viewBox="0 0 24 24" aria-hidden className="size-5">
       <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.8Z" />
@@ -18,10 +20,16 @@ function GoogleIcon() {
   );
 }
 
-export function EmailForm({ mode }: { mode: "sign-in" | "sign-up" }) {
+const ERRORS: Record<string, string> = {
+  "google-not-configured": "Google sign-in isn't set up on this server yet. Use your email instead.",
+  "google-failed": "Google sign-in didn't complete. Please try again.",
+};
+
+export function EmailForm({ mode, error, googleReady }: { mode: "sign-in" | "sign-up"; error?: string; googleReady: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; google?: boolean } | null>(error && ERRORS[error] ? { text: ERRORS[error] } : null);
+  const [pending, start] = useTransition();
   const signUp = mode === "sign-up";
 
   return (
@@ -29,36 +37,52 @@ export function EmailForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       <h1 className="text-2xl font-semibold tracking-tight">{signUp ? "Never forget to book a flight again" : "Welcome back"}</h1>
       <p className="mt-2 text-sm text-muted">
         {signUp
-          ? "Meno watches fares for you, finds the cheapest one in your budget and asks you to approve. One tap, and it's booked."
+          ? "Tired after work, busy with exams, or booking for your mum? Meno watches fares, finds the cheapest one in your budget and asks you to approve. One tap, and it's booked."
           : "Sign in with a one-time code. No password to remember."}
       </p>
 
+      {googleReady && (
+        <>
+          <a
+            href="/api/auth/google/start"
+            className="mt-6 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-medium hover:bg-surface-2"
+          >
+            <GoogleIcon /> Continue with Google
+          </a>
+          <div className="my-6 flex items-center gap-3 text-sm text-muted">
+            <span className="h-px flex-1 bg-border" /> or use your email <span className="h-px flex-1 bg-border" />
+          </div>
+        </>
+      )}
+
       <form
-        className="mt-6 space-y-4"
+        className={googleReady ? "space-y-4" : "mt-6 space-y-4"}
         onSubmit={(e) => {
           e.preventDefault();
-          setBusy(true);
-          // MOCK: Phase 3 emails a real 6-digit code via Resend
-          router.push(`/verify?email=${encodeURIComponent(email)}&mode=${mode}`);
+          setMsg(null);
+          start(async () => {
+            const r = await requestCodeAction(email);
+            if (r.ok) router.push(`/verify?email=${encodeURIComponent(email.trim().toLowerCase())}&mode=${mode}`);
+            else setMsg({ text: r.message ?? "Something went wrong.", google: r.googleHint });
+          });
         }}
       >
         <Field label="Email" htmlFor="email">
           <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
         </Field>
-        <Button type="submit" className="w-full" disabled={busy}>
-          <Mail aria-hidden className="size-4" /> {busy ? "Sending…" : "Email me a code"}
+        {msg && (
+          <p role="alert" className="flex items-start gap-2 rounded-lg bg-wait-bg p-3 text-sm text-wait-fg">
+            <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <span>
+              {msg.text}
+              {msg.google && !googleReady && " (Google sign-in is being set up.)"}
+            </span>
+          </p>
+        )}
+        <Button type="submit" className="w-full" disabled={pending}>
+          <Mail aria-hidden className="size-4" /> {pending ? "Sending…" : "Email me a code"}
         </Button>
       </form>
-
-      <div className="my-6 flex items-center gap-3 text-sm text-muted">
-        <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
-      </div>
-      <Button type="button" variant="secondary" className="w-full" onClick={() => router.push(signUp ? "/get-started" : "/")}>
-        <GoogleIcon /> Continue with Google
-      </Button>
-      <div className="mt-3 flex justify-center">
-        <MockBadge what="no real sign-in until Phase 3" />
-      </div>
 
       <p className="mt-6 text-center text-sm text-muted">
         {signUp ? (
