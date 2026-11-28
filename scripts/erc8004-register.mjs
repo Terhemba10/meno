@@ -27,7 +27,9 @@ const abi = parseAbi([
 const send = process.argv.includes("--send");
 const feeName = process.argv.includes("--fee") ? process.argv[process.argv.indexOf("--fee") + 1] : "CELO";
 const fee = feeName === "USDT" ? FEE.USDT : null;
-const appUrl = (process.env.APP_URL || "https://meno-sand.vercel.app").replace(/\/$/, "");
+// Always the PUBLIC production URL, never the localhost APP_URL from .env.local: the identity must point at the live file.
+const appUrl = (process.env.MENO_PUBLIC_URL || "https://meno-sand.vercel.app").replace(/\/$/, "");
+if (/localhost|127\.0\.0\.1/.test(appUrl)) throw new Error("agentURI must be a public URL, not localhost");
 const agentURI = `${appUrl}/agent-registration.json`;
 
 const key = process.env.MENO_AGENT_PRIVATE_KEY;
