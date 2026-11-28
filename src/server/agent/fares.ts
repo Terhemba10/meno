@@ -2,32 +2,56 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { FLIGHTS_X402_PRICE, FLIGHTS_X402_URL } from "@/lib/celo";
 import { localToUtc, type Fare, type Layover } from "./rules";
-import type { AgentVault } from "./agentvault";
+import type { AgentVault, PayPending } from "./agentvault";
 
 export type FareQuery = { origin: string; destination: string; date: string; adults: number; cabin: string; originTz: string };
-export type FareResult = { fares: Fare[]; paid: { amount: number; token: string; txHash: string | null }; mock: boolean; rawCount: number; raw?: unknown };
+export type FareResult = { fares: Fare[]; paid: { amount: number; token: string; txHash: string | null; confirmed?: boolean }; mock: boolean; rawCount: number; raw?: unknown; rawText?: string };
+/** A live search either returns fares, or a payment still open/declined in Agent Vault. A refusal before payment throws (with unpaid: true). */
+export type LiveOutcome =
+  | { kind: "fares"; result: FareResult }
+  | { kind: "pending"; pending: PayPending; rawText?: string }
+  | { kind: "denied"; message: string; pending?: PayPending; rawText?: string }
+  | { kind: "expired"; message: string; pending?: PayPending; rawText?: string }
+  | { kind: "unknown"; message: string; pending?: PayPending; rawText?: string };
+
+/** The exact paid request Meno sends to Buy's flight search (only the fields Buy accepts). */
+export const fareRequest = (q: FareQuery) => ({
+  url: FLIGHTS_X402_URL,
+  method: "POST" as const,
+  // Buy's gateway accepts only these fields; "adults" and "cabin" are refused with 400 invalid_request (checked unpaid, 28 Nov)
+  body: { origin: q.origin, destination: q.destination, date: q.date },
+  maxAmount: (FLIGHTS_X402_PRICE + 0.002).toFixed(3),
+});
 
 /**
  * Live: one x402 payment per search via Agent Vault's pay_request (Buy flight search, 0.023 USD₮).
- * The response is normalised defensively; Phase 7 confirms the exact shape on the first real call.
+ * With `resume`, collects a payment that came back pending instead (never starts a second one).
+ * Money counts as paid only with a Celo transaction hash.
  */
-export async function liveSearch(av: AgentVault, walletHandle: string, q: FareQuery, key: string): Promise<FareResult> {
-  const pay = await av.payRequest({
-    url: FLIGHTS_X402_URL,
-    method: "POST",
-    // Buy's gateway accepts only these fields; "adults" and "cabin" are refused with 400 invalid_request (checked unpaid, 28 Nov)
-    body: { origin: q.origin, destination: q.destination, date: q.date },
-    maxAmount: (FLIGHTS_X402_PRICE + 0.002).toFixed(3),
-    walletHandle,
-    idempotencyKey: key,
-  });
-  if (pay.status >= 400) {
-    const reason = typeof pay.body === "object" && pay.body ? String((pay.body as AnyObj).reason ?? (pay.body as AnyObj).error ?? "") : "";
+export async function liveSearch(
+  av: AgentVault,
+  walletHandle: string,
+  q: FareQuery,
+  key: string,
+  opts: { budgetMs?: number; resume?: { wait: string | null; resumeKey: string | null } } = {},
+): Promise<LiveOutcome> {
+  const req = { ...fareRequest(q), walletHandle, idempotencyKey: key, budgetMs: opts.budgetMs };
+  const pay = opts.resume ? await av.payResume({ ...req, ...opts.resume }) : await av.payRequest(req);
+  const outcome = pay.outcome ?? (pay.txHash ? "paid" : pay.status >= 400 ? "unpaid" : "unconfirmed");
+  if (outcome === "pending") return { kind: "pending", pending: pay.pending!, rawText: pay.rawText };
+  if (outcome === "denied" || outcome === "expired" || outcome === "unknown") return { kind: outcome, message: pay.message ?? outcome, pending: pay.pending, rawText: pay.rawText } as LiveOutcome;
+  if (outcome === "unpaid") {
+    const b = pay.body as AnyObj | null;
+    const reason = typeof b === "object" && b ? String(b.reason ?? b.error ?? "") : "";
     // refused before payment (bad request, no transaction): the approved paid call was not used
-    throw Object.assign(new Error(`Fare service answered ${pay.status}${reason ? `: ${reason}` : ""}`), { unpaid: !pay.txHash && pay.status !== 402 });
+    throw Object.assign(new Error(pay.message ?? `Fare service answered ${pay.status}${reason ? `: ${reason}` : ""}`), { unpaid: true });
   }
   const fares = normalizeFares(pay.body, q.originTz);
-  return { fares, paid: { amount: pay.amount, token: pay.token, txHash: pay.txHash }, mock: false, rawCount: fares.length, raw: pay.body };
+  const confirmed = outcome === "paid";
+  return {
+    kind: "fares",
+    result: { fares, paid: { amount: confirmed ? pay.amount : FLIGHTS_X402_PRICE, token: pay.token, txHash: pay.txHash, confirmed }, mock: false, rawCount: fares.length, raw: pay.body, rawText: pay.rawText },
+  };
 }
 
 /* ---------- normaliser: accepts common flight-offer shapes ---------- */

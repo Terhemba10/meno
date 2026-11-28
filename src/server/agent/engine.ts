@@ -8,7 +8,7 @@ import { FLIGHTS_X402_PRICE } from "@/lib/celo";
 import { celoscanTx, money } from "@/lib/format";
 import type { EventKind } from "@/lib/events";
 import { capAllows, convert, evaluateFare, namesMatch, pickCheapest, round2, type Fare, type FarePick, type Rates, type TripRules } from "./rules";
-import { liveSearch, mockSearch, nextSearchDate } from "./fares";
+import { liveSearch, mockSearch, nextSearchDate, type LiveOutcome } from "./fares";
 import type { AgentVault, CatalogCard } from "./agentvault";
 import { isBookingCom } from "./av-oauth";
 import type { Llm, Msg, ToolSpec } from "./llm";
@@ -46,6 +46,9 @@ const M = (ctx: RunContext) => (ctx.mode === "mock" ? "[MOCK] " : "");
 const appLink = (ctx: RunContext, path: string) => `${ctx.appUrl.replace(/\/$/, "")}${path}`;
 
 /** Writes one activity row and queues its notifications in a single transaction. */
+/** A fare-data payment still open in Agent Vault (app_kv "x402:pending:<userId>"): collected before any new paid call. */
+type OpenPayment = { tripId: string; date: string; key: string; wait: string | null; idempotencyKey: string | null; at: string; expiresAt: string | null };
+
 async function record(ctx: RunContext, a: ActivityInput & { kind: EventKind }, notice?: Omit<Notice, "kind" | "mock">) {
   const act = activityStmt(ctx.user.id, { ...a, title: M(ctx) + a.title });
   const actId = (act as { args: unknown[] }).args[0] as string;
@@ -125,24 +128,84 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       }
 
       const recent = await all<{ search_date: string }>(ctx.db, "SELECT search_date FROM fare_checks WHERE trip_id = ? AND user_id = ? AND search_date IS NOT NULL ORDER BY at DESC LIMIT 30", [t.id, ctx.user.id]);
-      const date = nextSearchDate(t.date_from, t.date_to, recent.map((r) => r.search_date).reverse());
-      const q = { origin: t.from_code, destination: t.to_code, date, adults: t.adults, cabin: t.cabin, originTz: t.from_tz };
+      let date = nextSearchDate(t.date_from, t.date_to, recent.map((r) => r.search_date).reverse());
+      let q = { origin: t.from_code, destination: t.to_code, date, adults: t.adults, cabin: t.cabin, originTz: t.from_tz };
 
       let result;
       try {
         if (ctx.mode === "live") {
           const handle = ctx.user.av_wallet_handle ?? (await ctx.av.catalog()).wallets[0]?.card;
           if (!handle) return { error: "No Agent Vault wallet available to pay for fare data." };
-          // owner-approved allowance of real x402 calls (app_kv "live:x402:allowance"); one is used atomically per paid call
-          const took = await run(ctx.db, "UPDATE app_kv SET value = CAST(CAST(value AS INTEGER) - 1 AS TEXT), updated_at = ? WHERE key = 'live:x402:allowance' AND CAST(value AS INTEGER) > 0", [nowIso()]);
-          if (took.changes !== 1) return { error: "No approved real x402 calls left. The owner approves each real fare check." };
-          try {
-            result = await liveSearch(ctx.av, handle, q, `${t.id}:${date}:${ctx.runId}`);
-          } catch (e) {
-            // nothing was paid (no transaction): give the owner's approved call back
-            if ((e as { unpaid?: boolean }).unpaid) await run(ctx.db, "UPDATE app_kv SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT), updated_at = ? WHERE key = 'live:x402:allowance'", [nowIso()]);
-            throw e;
+          const pendKey = `x402:pending:${ctx.user.id}`;
+          const giveBack = () => run(ctx.db, "UPDATE app_kv SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT), updated_at = ? WHERE key = 'live:x402:allowance'", [nowIso()]);
+          const budgetMs = Math.max(0, ctx.deadline - Date.now() - 8_000);
+          const open = await one<{ value: string }>(ctx.db, "SELECT value FROM app_kv WHERE key = ?", [pendKey]);
+          let out: LiveOutcome;
+          if (open) {
+            // a fare-data payment is still open in Agent Vault (waiting for the owner): collect it, never start a second one
+            const p = JSON.parse(open.value) as OpenPayment;
+            if (p.tripId !== t.id) return { error: "A fare-data payment for another trip is waiting for approval in Agent Vault. Meno collects it first." };
+            date = p.date;
+            q = { ...q, date: p.date };
+            out = await liveSearch(ctx.av, handle, q, p.key, { budgetMs, resume: { wait: p.wait, resumeKey: p.idempotencyKey } });
+          } else {
+            // owner-approved allowance of real x402 calls (app_kv "live:x402:allowance"); one is used atomically per paid call
+            const took = await run(ctx.db, "UPDATE app_kv SET value = CAST(CAST(value AS INTEGER) - 1 AS TEXT), updated_at = ? WHERE key = 'live:x402:allowance' AND CAST(value AS INTEGER) > 0", [nowIso()]);
+            if (took.changes !== 1) return { error: "No approved real x402 calls left. The owner approves each real fare check." };
+            try {
+              out = await liveSearch(ctx.av, handle, q, `${t.id}:${date}:${ctx.runId}`, { budgetMs });
+            } catch (e) {
+              // nothing was paid (no transaction): give the owner's approved call back
+              if ((e as { unpaid?: boolean }).unpaid) await giveBack();
+              throw e;
+            }
           }
+          await run(ctx.db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:lastPayAnswer', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", [
+            JSON.stringify({ date, route: `${q.origin}-${q.destination}`, kind: out.kind, text: out.kind === "fares" ? out.result.rawText : out.rawText }).slice(0, 8_000),
+            nowIso(),
+          ]);
+          const route = `${t.from_code} → ${t.to_code}`;
+          if (out.kind === "pending") {
+            const p: OpenPayment = { tripId: t.id, date, key: open ? (JSON.parse(open.value) as OpenPayment).key : `${t.id}:${date}:${ctx.runId}`, wait: out.pending.wait, idempotencyKey: out.pending.idempotencyKey, at: open ? (JSON.parse(open.value) as OpenPayment).at : nowIso(), expiresAt: out.pending.expiresAt };
+            await run(ctx.db, "INSERT INTO app_kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", [pendKey, JSON.stringify(p), nowIso()]);
+            if (!open) {
+              const who = out.pending.site ? ` to ${out.pending.site}` : "";
+              await record(
+                ctx,
+                { kind: "approval_needed", title: `Approve the fare-data payment · ${route}`, detail: `Agent Vault is waiting for you to approve ${FLIGHTS_X402_PRICE} USD₮${who} for live fares on ${date}. Nothing is paid until you approve. Meno collects the fares on the next check.`, tone: "wait", tripId: t.id },
+                { title: `Approve ${FLIGHTS_X402_PRICE} USD₮ for fare data`, body: `Agent Vault needs your OK for Meno's fare check ${route} (${date}): ${FLIGHTS_X402_PRICE} USD₮${who}. Approve it from Agent Vault's email or dashboard banner. Nothing is paid until you approve.`, link: "https://app.agentvault.io/dashboard" },
+              );
+            }
+            return { pending: true, error: "The fare-data payment is waiting for the owner's approval in Agent Vault. Nothing paid yet; no second payment started." };
+          }
+          if (out.kind === "denied" || out.kind === "expired") {
+            await run(ctx.db, "DELETE FROM app_kv WHERE key = ?", [pendKey]);
+            await giveBack();
+            await record(
+              ctx,
+              out.kind === "denied"
+                ? { kind: "approval_denied", title: `Fare-data payment declined · ${route}`, detail: "You declined it in Agent Vault. Nothing was paid.", tone: "idle", tripId: t.id }
+                : { kind: "agent_note", title: `Fare-data approval expired · ${route}`, detail: "The approval window in Agent Vault ran out. Nothing was paid.", tone: "idle", tripId: t.id },
+              { title: out.kind === "denied" ? "Fare-data payment declined" : "Fare-data approval expired", body: `Nothing was paid for the fare check ${route}. Meno tries again on the next check.` },
+            );
+            return { error: out.kind === "denied" ? "The owner declined the fare-data payment. Nothing was paid." : "The approval expired. Nothing was paid." };
+          }
+          if (out.kind === "unknown") {
+            // never retried with a new request: it could pay twice. Kept only if Agent Vault gave a key to re-check it.
+            if (out.pending?.idempotencyKey) {
+              const prev = open ? (JSON.parse(open.value) as OpenPayment) : null;
+              const p: OpenPayment = { tripId: t.id, date, key: prev?.key ?? `${t.id}:${date}:${ctx.runId}`, wait: null, idempotencyKey: out.pending.idempotencyKey, at: prev?.at ?? nowIso(), expiresAt: null };
+              await run(ctx.db, "INSERT INTO app_kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", [pendKey, JSON.stringify(p), nowIso()]);
+            } else await run(ctx.db, "DELETE FROM app_kv WHERE key = ?", [pendKey]);
+            await record(
+              ctx,
+              { kind: "agent_note", title: `Payment outcome unknown · ${route}`, detail: `Agent Vault could not confirm whether the ${FLIGHTS_X402_PRICE} USD₮ fare-data payment went through (${out.message}). Check it in your Agent Vault wallet. Meno will not pay again with a new request.`, tone: "bad", tripId: t.id },
+              { title: "Fare-data payment: outcome unknown", body: `Check the ${FLIGHTS_X402_PRICE} USD₮ payment for ${route} in your Agent Vault wallet. Meno will not pay again with a new request.`, link: "https://app.agentvault.io/dashboard" },
+            );
+            return { error: "Payment outcome unknown. Meno will not pay again with a new request." };
+          }
+          await run(ctx.db, "DELETE FROM app_kv WHERE key = ?", [pendKey]);
+          result = out.result;
           await run(ctx.db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:lastFareBody', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", [
             JSON.stringify({ date, route: `${q.origin}-${q.destination}`, parsed: result.fares.length, raw: result.raw }).slice(0, 60_000),
             nowIso(),
@@ -186,14 +249,22 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       ];
       await ctx.db.batch(stmts, "write");
 
-      const paidDetail = result.mock
-        ? `MOCK: no payment made (a live check costs ${FLIGHTS_X402_PRICE} USD₮)`
-        : `Paid ${result.paid.amount} ${result.paid.token === "USDT" ? "USD₮" : result.paid.token} on Celo`;
-      await record(
-        ctx,
-        { kind: "x402_payment", title: "x402 payment · fare check", detail: `${paidDetail} · live fares ${t.from_code} → ${t.to_code}, ${date}`, tone: "watch", txHash: result.paid.txHash, amountUsdt: result.paid.amount, tripId: t.id },
-        { title: `x402 payment · ${result.paid.amount} USD₮`, body: `${paidDetail} for fares ${t.from_code} → ${t.to_code} on ${date}.`, link: result.paid.txHash ? celoscanTx(result.paid.txHash) : appLink(ctx, "/wallet") },
-      );
+      const tok = result.paid.token === "USDT" ? "USD₮" : result.paid.token;
+      if (result.mock || result.paid.confirmed !== false) {
+        const paidDetail = result.mock ? `MOCK: no payment made (a live check costs ${FLIGHTS_X402_PRICE} USD₮)` : `Paid ${result.paid.amount} ${tok} on Celo`;
+        await record(
+          ctx,
+          { kind: "x402_payment", title: "x402 payment · fare check", detail: `${paidDetail} · live fares ${t.from_code} → ${t.to_code}, ${date}`, tone: "watch", txHash: result.paid.txHash, amountUsdt: result.paid.amount, tripId: t.id },
+          { title: `x402 payment · ${result.paid.amount} ${tok}`, body: `${paidDetail} for fares ${t.from_code} → ${t.to_code} on ${date}.`, link: result.paid.txHash ? celoscanTx(result.paid.txHash) : appLink(ctx, "/wallet") },
+        );
+      } else {
+        // fares came back but Agent Vault reported no transaction: never shown as paid
+        await record(
+          ctx,
+          { kind: "x402_payment", title: "Fare data received · payment not confirmed", detail: `Agent Vault returned fares ${t.from_code} → ${t.to_code} (${date}) without a Celo transaction. Check your Agent Vault wallet.`, tone: "wait", tripId: t.id },
+          { title: "Fare data received · payment not confirmed", body: `Agent Vault returned fares for ${t.from_code} → ${t.to_code} without a transaction hash. Check your Agent Vault wallet.`, link: appLink(ctx, "/wallet") },
+        );
+      }
 
       const st = state(ctx, t.id);
       st.checkId = checkId;

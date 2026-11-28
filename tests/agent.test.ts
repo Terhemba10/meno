@@ -242,6 +242,47 @@ describe("real-run guards (live mode, no network)", () => {
     expect((await one<{ value: string }>(db, "SELECT value FROM app_kv WHERE key = 'live:x402:allowance'"))!.value).toBe("1");
   });
 
+  it("a pending payment: alert to approve, no second payment, collected on the next run", async () => {
+    const { db, user } = await setup();
+    await createTrip(db, user.id, tripIn());
+    await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x' WHERE id = ?", [user.id]);
+    await run(db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:x402:allowance', '1', ?)", [new Date().toISOString()]);
+    const TX = "0x" + "ab".repeat(32);
+    const body = { data: [{ id: "o1", price: { grandTotal: "1080.00", base: "1000.00", currency: "USD" }, itineraries: [{ segments: [{ departure: { iataCode: "DOH", at: "2027-12-18T23:40:00" }, arrival: { iataCode: "LOS", at: "2027-12-19T05:30:00" }, carrierCode: "QR", number: "1405" }] }] }] };
+    let pays = 0;
+    const resumed: unknown[] = [];
+    const liveAv = {
+      ...av(user),
+      mode: "live" as const,
+      payRequest: async () => (pays++, { outcome: "pending" as const, status: 0, body: null, amount: 0, token: "USDT", txHash: null, pending: { wait: "w_1", idempotencyKey: "k_1", reason: "new_seller", site: "mrscraper", expiresAt: null, waitingOnOwner: true } }),
+      payResume: async (a: { wait: string | null; resumeKey: string | null }) => (resumed.push([a.wait, a.resumeKey]), { outcome: "paid" as const, status: 200, body, amount: 0.023, token: "USDT", txHash: TX }),
+    };
+    await startRun(db, await fresh(db, user.id), { trigger: "test", mode: "live", llm: null, rates: RATES, av: liveAv });
+    expect(await one(db, "SELECT id FROM fare_checks")).toBeNull(); // nothing recorded as paid
+    expect(await one(db, "SELECT id FROM activity WHERE kind = 'x402_payment'")).toBeNull();
+    expect(await one(db, "SELECT id FROM activity WHERE kind = 'approval_needed' AND title LIKE 'Approve the fare-data payment%'")).not.toBeNull();
+    expect(await one(db, "SELECT id FROM notifications WHERE priority = 'important' AND title LIKE 'Approve 0.023%'")).not.toBeNull();
+    // next run collects the same payment (no new pay_request, no new allowance)
+    await startRun(db, await fresh(db, user.id), { trigger: "test", mode: "live", llm: null, rates: RATES, av: liveAv });
+    expect(pays).toBe(1);
+    expect(resumed).toEqual([["w_1", "k_1"]]);
+    const fc = (await one<{ tx_hash: string; x402_amount: number; fares_count: number }>(db, "SELECT tx_hash, x402_amount, fares_count FROM fare_checks"))!;
+    expect(fc).toMatchObject({ tx_hash: TX, x402_amount: 0.023, fares_count: 1 });
+    expect(await one(db, "SELECT key FROM app_kv WHERE key LIKE 'x402:pending:%'")).toBeNull();
+  });
+
+  it("a declined payment gives the allowance back and pays nothing", async () => {
+    const { db, user } = await setup();
+    await createTrip(db, user.id, tripIn());
+    await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x' WHERE id = ?", [user.id]);
+    await run(db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:x402:allowance', '1', ?)", [new Date().toISOString()]);
+    const liveAv = { ...av(user), mode: "live" as const, payRequest: async () => ({ outcome: "denied" as const, status: 0, body: null, amount: 0, token: "USDT", txHash: null, message: "status=error code=approval_denied" }) };
+    await startRun(db, await fresh(db, user.id), { trigger: "test", mode: "live", llm: null, rates: RATES, av: liveAv });
+    expect(await one(db, "SELECT id FROM fare_checks")).toBeNull();
+    expect(await one(db, "SELECT id FROM activity WHERE kind = 'approval_denied'")).not.toBeNull();
+    expect((await one<{ value: string }>(db, "SELECT value FROM app_kv WHERE key = 'live:x402:allowance'"))!.value).toBe("1");
+  });
+
   it("live mode with fills off stops before the sign-in (nothing filled, no false alert)", async () => {
     const { db, user } = await setup();
     await createTrip(db, user.id, tripIn());

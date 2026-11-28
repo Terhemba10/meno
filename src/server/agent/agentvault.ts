@@ -17,7 +17,26 @@ export type CatalogCard = { brand: string; last4: string; nickname?: string | nu
 export type CatalogLogin = { label: string; website: string; tokens: { username?: string; email?: string; password: string; totp?: string } };
 export type Catalog = { cards: CatalogCard[]; logins: CatalogLogin[]; wallets: { card: string; network: string; tokens: string[] }[]; walletNote?: string | null };
 
-export type PayResult = { status: number; body: unknown; amount: number; token: string; txHash: string | null };
+/**
+ * What a pay_request (or its pending follow-up) ended as. Only "paid" means money moved, and it always
+ * carries the Celo transaction hash. "unpaid" = refused before any payment (e.g. 400, price_over_max).
+ * "pending" = waiting (usually on the owner's approval in Agent Vault). "unknown" = Agent Vault could not
+ * say (payment_outcome_unknown): never retried with a new key, it could pay twice.
+ */
+export type PayOutcome = "paid" | "unconfirmed" | "unpaid" | "pending" | "denied" | "expired" | "unknown";
+export type PayPending = { wait: string | null; idempotencyKey: string | null; reason: string | null; site: string | null; expiresAt: string | null; waitingOnOwner: boolean };
+export type PayResult = {
+  outcome?: PayOutcome;
+  status: number;
+  body: unknown;
+  amount: number;
+  token: string;
+  txHash: string | null;
+  pending?: PayPending;
+  message?: string;
+  rawText?: string;
+};
+export type PayArgs = { url: string; method: "POST" | "GET"; body?: unknown; maxAmount: string; walletHandle: string; idempotencyKey: string; budgetMs?: number };
 export type CheckoutOutcome =
   | { kind: "success"; reference: string | null }
   | { kind: "pending"; wait: string; reason: string; cvvEntry: boolean }
@@ -29,7 +48,9 @@ export type CheckoutOutcome =
 export interface AgentVault {
   readonly mode: "live" | "recorded";
   catalog(url?: string): Promise<Catalog>;
-  payRequest(a: { url: string; method: "POST" | "GET"; body?: unknown; maxAmount: string; walletHandle: string; idempotencyKey: string }): Promise<PayResult>;
+  payRequest(a: PayArgs): Promise<PayResult>;
+  /** Collects a payment that came back pending: get_pending_result(wait), or pay_request with Agent Vault's idempotency key if the wait is lost. Never starts a new payment. */
+  payResume(a: PayArgs & { wait: string | null; resumeKey: string | null }): Promise<PayResult>;
   signIn(a: { site: string; loginUrl: string; login: CatalogLogin }): Promise<{ session: string; ok: boolean; detail: string }>;
   checkout(a: { session: string; amountUsd: number; card: CatalogCard; description: string }): Promise<CheckoutOutcome>;
   pending(wait: string): Promise<CheckoutOutcome>;
@@ -40,7 +61,7 @@ export interface AgentVault {
 
 const MCP_URL = "https://mcp.agentvault.io/mcp";
 
-async function callTool(accessToken: string, name: string, args: Record<string, unknown>): Promise<{ text: string; json: unknown }> {
+async function callTool(accessToken: string, name: string, args: Record<string, unknown>, opts: { keepErrors?: boolean } = {}): Promise<{ text: string; json: unknown; isError?: boolean }> {
   const client = new Client({ name: "meno", version: "0.4.0" });
   const transport = new StreamableHTTPClientTransport(new URL(MCP_URL), { requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } });
   await client.connect(transport);
@@ -49,11 +70,58 @@ async function callTool(accessToken: string, name: string, args: Record<string, 
     const text = (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
     // answers are "status=… line(s)" + a JSON object + sometimes more text after it
     const json: unknown = extractJson(text);
-    if (r.isError) throw new Error(`${name}: ${text.slice(0, 400)}`);
-    return { text, json };
+    if (r.isError && !opts.keepErrors) throw new Error(`${name}: ${text.slice(0, 400)}`);
+    return { text, json, isError: !!r.isError };
   } finally {
     await client.close().catch(() => {});
   }
+}
+
+const TX_RE = /^0x[0-9a-fA-F]{64}$/;
+const FLIGHT_PRICE_FALLBACK = 0.023;
+type Obj = Record<string, unknown>;
+const pick = (...v: unknown[]) => v.find((x) => x !== undefined && x !== null && x !== "") as unknown;
+const strOrNull = (v: unknown) => (v === undefined || v === null || v === "" ? null : String(v));
+
+/**
+ * Reads one pay_request / get_pending_result answer. The first line is always the status line
+ * ("status=… wait=… code=…"). Money only counts as paid with an explicit Celo transaction hash.
+ */
+export function parsePayAnswer(text: string, json?: unknown): PayResult {
+  const first = text.split("\n")[0] ?? "";
+  const s = parseStatusLine(first);
+  const j = ((json ?? extractJson(text)) ?? {}) as Obj;
+  const rawText = text.slice(0, 4000);
+  const code = String(pick(s.code, j.code, "") ?? "");
+  const base = { status: 0, body: null, amount: 0, token: "USDT", txHash: null, rawText };
+  const idem = strOrNull(pick(s.idempotency_key, s.idempotencyKey, j.idempotency_key, j.idempotencyKey, text.match(/idempotency[_-]?key["=:\s]+"?([\w:.-]+)/i)?.[1]));
+  if (s.status === "pending")
+    return {
+      ...base,
+      outcome: "pending",
+      pending: {
+        wait: strOrNull(pick(s.wait, j.wait)),
+        idempotencyKey: idem,
+        reason: strOrNull(pick(s.reason, j.reason)),
+        site: strOrNull(pick(s.site, j.site)),
+        expiresAt: strOrNull(pick(s.expires_at, j.expires_at)),
+        waitingOnOwner: s.waiting_on_owner === "true" || j.waiting_on_owner === true,
+      },
+    };
+  if (/outcome_unknown/i.test(code) || /payment_outcome_unknown|write_outcome_unknown/.test(text))
+    return { ...base, outcome: "unknown", message: first.slice(0, 200), pending: { wait: null, idempotencyKey: idem, reason: code, site: null, expiresAt: null, waitingOnOwner: false } };
+  if (/denied|declined|rejected/i.test(code)) return { ...base, outcome: "denied", message: first.slice(0, 200) };
+  if (/expired|timeout|timed_out/i.test(code)) return { ...base, outcome: "expired", message: first.slice(0, 200) };
+  if (s.status === "error") return { ...base, outcome: "unpaid", status: Number(pick(s.http, j.status, 0)) || 0, message: first.slice(0, 200) };
+  const status = Number(pick(j.status, s.http, s.status_code, 200)) || 200;
+  const tx = [j.txHash, j.tx_hash, j.transaction, j.tx, s.tx, s.txHash, s.tx_hash, s.transaction].map((v) => (typeof v === "string" ? v : "")).find((v) => TX_RE.test(v)) ?? null;
+  const reported = Number(pick(j.amount, j.paid, s.amount, s.paid));
+  const body = j.body !== undefined ? j.body : Object.keys(j).length ? j : null;
+  const token = String(pick(j.token, s.token, "USDT"));
+  if (tx) return { outcome: "paid", status, body, amount: Number.isFinite(reported) && reported > 0 ? reported : FLIGHT_PRICE_FALLBACK, token, txHash: tx, rawText };
+  if (status >= 400) return { ...base, outcome: "unpaid", status, body, message: first.slice(0, 200) };
+  // an answer with no transaction hash: never shown as paid
+  return { outcome: "unconfirmed", status, body, amount: 0, token, txHash: null, rawText };
 }
 
 /** Parses Agent Vault's "key=value key=value" status lines (e.g. "status=pending waiting_on_owner=true wait=w_… reason=over_threshold"). */
@@ -104,6 +172,24 @@ export function parseStatusLine(text: string): Record<string, string> {
 
 export function liveAgentVault(accessToken: string): AgentVault {
   const fillsAllowed = () => process.env.LIVE_AGENTVAULT_FILLS === "1";
+  const keepPending = (res: PayResult, prev: { wait: string | null; resumeKey: string | null }): PayResult =>
+    res.outcome === "pending" ? { ...res, pending: { ...res.pending!, wait: res.pending!.wait ?? prev.wait, idempotencyKey: res.pending!.idempotencyKey ?? prev.resumeKey } } : res;
+  /** Keeps collecting a pending payment with get_pending_result (each call waits up to ~25 s) while the time budget allows. */
+  const settle = async (first: PayResult, budgetMs: number): Promise<PayResult> => {
+    let res = first;
+    const until = Date.now() + budgetMs;
+    while (res.outcome === "pending" && res.pending?.wait && until - Date.now() > 27_000) {
+      let next: PayResult;
+      try {
+        const r = await callTool(accessToken, "get_pending_result", { wait: res.pending.wait }, { keepErrors: true });
+        next = parsePayAnswer(r.text, r.json);
+      } catch {
+        break; // keep the pending answer (wait id + key) so the next run collects it
+      }
+      res = keepPending(next, { wait: res.pending.wait, resumeKey: res.pending.idempotencyKey });
+    }
+    return res;
+  };
   const toOutcome = (text: string): CheckoutOutcome => {
     const s = parseStatusLine(text);
     if (s.status === "pending") return { kind: "pending", wait: s.wait, reason: s.reason ?? "over_threshold", cvvEntry: s.reason === "cvv_entry" };
@@ -124,23 +210,22 @@ export function liveAgentVault(accessToken: string): AgentVault {
     async payRequest(a) {
       if (process.env.LIVE_X402 !== "1") throw new Error("Real x402 payments are switched off (LIVE_X402). Owner approval required.");
       // schema (tools/list): card, url, method, body (object or string), contentType, maxAmount, token?, idempotencyKey (only to re-check an earlier payment)
-      const r = await callTool(accessToken, "pay_request", { card: a.walletHandle, url: a.url, method: a.method, body: a.body, maxAmount: a.maxAmount });
-      let text = r.text;
-      let s = parseStatusLine(text);
-      if (s.status === "pending" && s.wait) {
-        // a wallet payment waiting for the owner's approval in Agent Vault (only if their card asks for it)
-        text = (await callTool(accessToken, "get_pending_result", { wait: s.wait })).text;
-        s = parseStatusLine(text);
+      const r = await callTool(accessToken, "pay_request", { card: a.walletHandle, url: a.url, method: a.method, body: a.body, maxAmount: a.maxAmount }, { keepErrors: true });
+      return settle(parsePayAnswer(r.text, r.json), a.budgetMs ?? 30_000);
+    },
+    async payResume(a) {
+      if (process.env.LIVE_X402 !== "1") throw new Error("Real x402 payments are switched off (LIVE_X402). Owner approval required.");
+      if (a.wait) {
+        const r = await callTool(accessToken, "get_pending_result", { wait: a.wait }, { keepErrors: true });
+        const res = parsePayAnswer(r.text, r.json);
+        // a lost wait is an error answer: fall through to the idempotency re-check (Agent Vault's documented way to collect it)
+        if (res.outcome !== "unpaid") return res.outcome === "pending" ? settle(keepPending(res, a), a.budgetMs ?? 30_000) : res;
       }
-      if (s.status === "error" || /status=error/.test(text)) throw new Error(text.split("\n")[0].slice(0, 200));
-      const j = (r.json ?? extractJson(text)) as { status?: number; body?: unknown; amount?: string | number; token?: string; txHash?: string; transaction?: string } | null;
-      return {
-        status: Number(j?.status ?? s.http ?? 200),
-        body: j?.body ?? j,
-        amount: Number(j?.amount ?? s.amount ?? s.paid ?? a.maxAmount),
-        token: String(j?.token ?? s.token ?? "USDT"),
-        txHash: (j?.txHash ?? j?.transaction ?? s.tx ?? s.txHash ?? s.transaction ?? null) as string | null,
-      };
+      if (a.resumeKey) {
+        const r = await callTool(accessToken, "pay_request", { card: a.walletHandle, url: a.url, method: a.method, body: a.body, maxAmount: a.maxAmount, idempotencyKey: a.resumeKey }, { keepErrors: true });
+        return settle(keepPending(parsePayAnswer(r.text, r.json), a), a.budgetMs ?? 30_000);
+      }
+      return { outcome: "unknown", status: 0, body: null, amount: 0, token: "USDT", txHash: null, message: "Agent Vault no longer knows this wait and gave no idempotency key. Check the payment in Agent Vault." };
     },
     async signIn(a) {
       if (!fillsAllowed()) throw new Error("Real Agent Vault sign-ins are switched off (LIVE_AGENTVAULT_FILLS). Owner approval required.");
@@ -206,6 +291,9 @@ export function recordedAgentVault(s: RecordedScript): AgentVault {
     },
     async payRequest(a) {
       return { status: 200, body: s.fareBody ?? null, amount: Number(a.maxAmount), token: "USDT", txHash: null };
+    },
+    async payResume() {
+      return { outcome: "unknown", status: 0, body: null, amount: 0, token: "USDT", txHash: null, message: "MOCK: nothing to collect" };
     },
     async signIn(a) {
       return { session: `mock_session_${a.site}`, ok: true, detail: "MOCK: signed in with placeholder tokens" };

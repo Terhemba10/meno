@@ -38,3 +38,32 @@ Before the final pay click, read the card's limits in the dashboard. {braces in 
     for (const s of ["notbooking.com", "booking.com.evil.io", null]) expect(isBookingCom(s)).toBe(false);
   });
 });
+
+import { parsePayAnswer } from "@/server/agent/agentvault";
+
+describe("pay_request answers (money counts as paid only with a Celo tx hash)", () => {
+  const TX = "0xe0ba869ef59f468d15cd3f9e192899195c8cb0a9bfa23e972abf364225fa0e1c";
+  it("pending: keeps the wait id and idempotency key, never 'paid'", () => {
+    const r = parsePayAnswer("status=pending waiting_on_owner=true wait=w_9 reason=new_seller idempotency_key=k_42\nApprove it in Agent Vault.");
+    expect(r.outcome).toBe("pending");
+    expect(r.pending).toMatchObject({ wait: "w_9", idempotencyKey: "k_42", waitingOnOwner: true, reason: "new_seller" });
+    expect(r.txHash).toBeNull();
+  });
+  it("paid: explicit tx hash and the reported amount", () => {
+    const r = parsePayAnswer(`status=ok\n{"status":200,"amount":"0.023","token":"USDT","txHash":"${TX}","body":{"data":[]}}`);
+    expect(r).toMatchObject({ outcome: "paid", txHash: TX, amount: 0.023, status: 200, body: { data: [] } });
+  });
+  it("an answer without a tx hash is not shown as paid", () => {
+    expect(parsePayAnswer(`status=ok\n{"status":200,"body":{"data":[]}}`)).toMatchObject({ outcome: "unconfirmed", amount: 0, txHash: null });
+    expect(parsePayAnswer(`status=ok\n{"txHash":"0xabc"}`).outcome).toBe("unconfirmed"); // not a real hash
+  });
+  it("refused before payment, declined, expired, unknown", () => {
+    expect(parsePayAnswer("status=error code=price_over_max").outcome).toBe("unpaid");
+    expect(parsePayAnswer(`status=ok\n{"status":400,"body":{"error":"invalid_request"}}`).outcome).toBe("unpaid");
+    expect(parsePayAnswer("status=error code=approval_denied").outcome).toBe("denied");
+    expect(parsePayAnswer("status=error code=approval_expired").outcome).toBe("expired");
+    const u = parsePayAnswer("status=error code=payment_outcome_unknown idempotency_key=k_7");
+    expect(u.outcome).toBe("unknown");
+    expect(u.pending?.idempotencyKey).toBe("k_7");
+  });
+});
