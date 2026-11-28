@@ -136,7 +136,13 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
           // owner-approved allowance of real x402 calls (app_kv "live:x402:allowance"); one is used atomically per paid call
           const took = await run(ctx.db, "UPDATE app_kv SET value = CAST(CAST(value AS INTEGER) - 1 AS TEXT), updated_at = ? WHERE key = 'live:x402:allowance' AND CAST(value AS INTEGER) > 0", [nowIso()]);
           if (took.changes !== 1) return { error: "No approved real x402 calls left. The owner approves each real fare check." };
-          result = await liveSearch(ctx.av, handle, q, `${t.id}:${date}:${ctx.runId}`);
+          try {
+            result = await liveSearch(ctx.av, handle, q, `${t.id}:${date}:${ctx.runId}`);
+          } catch (e) {
+            // nothing was paid (no transaction): give the owner's approved call back
+            if ((e as { unpaid?: boolean }).unpaid) await run(ctx.db, "UPDATE app_kv SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT), updated_at = ? WHERE key = 'live:x402:allowance'", [nowIso()]);
+            throw e;
+          }
           await run(ctx.db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:lastFareBody', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", [
             JSON.stringify({ date, route: `${q.origin}-${q.destination}`, parsed: result.fares.length, raw: result.raw }).slice(0, 60_000),
             nowIso(),

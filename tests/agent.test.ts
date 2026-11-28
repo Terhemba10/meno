@@ -230,6 +230,18 @@ describe("real-run guards (live mode, no network)", () => {
     expect((await one<{ value: string }>(db, "SELECT value FROM app_kv WHERE key = 'live:x402:allowance'"))!.value).toBe("0");
   });
 
+  it("sends only the fields Buy accepts; a refused unpaid request gives the allowance back", async () => {
+    const { db, user } = await setup();
+    await createTrip(db, user.id, tripIn());
+    await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x' WHERE id = ?", [user.id]);
+    await run(db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:x402:allowance', '1', ?)", [new Date().toISOString()]);
+    let sent: unknown = null;
+    const liveAv = { ...av(user), mode: "live" as const, payRequest: async (a: { body?: unknown }) => ((sent = a.body), { status: 400, body: { error: "invalid_request" }, amount: 0.023, token: "USDT", txHash: null }) };
+    await startRun(db, await fresh(db, user.id), { trigger: "test", mode: "live", llm: null, rates: RATES, av: liveAv });
+    expect(Object.keys(sent as object).sort()).toEqual(["date", "destination", "origin"]);
+    expect((await one<{ value: string }>(db, "SELECT value FROM app_kv WHERE key = 'live:x402:allowance'"))!.value).toBe("1");
+  });
+
   it("live mode with fills off stops before the sign-in (nothing filled, no false alert)", async () => {
     const { db, user } = await setup();
     await createTrip(db, user.id, tripIn());

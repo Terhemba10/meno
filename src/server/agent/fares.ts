@@ -15,12 +15,17 @@ export async function liveSearch(av: AgentVault, walletHandle: string, q: FareQu
   const pay = await av.payRequest({
     url: FLIGHTS_X402_URL,
     method: "POST",
-    body: { origin: q.origin, destination: q.destination, date: q.date, adults: q.adults, cabin: q.cabin.toLowerCase() },
+    // Buy's gateway accepts only these fields; "adults" and "cabin" are refused with 400 invalid_request (checked unpaid, 28 Nov)
+    body: { origin: q.origin, destination: q.destination, date: q.date },
     maxAmount: (FLIGHTS_X402_PRICE + 0.002).toFixed(3),
     walletHandle,
     idempotencyKey: key,
   });
-  if (pay.status >= 400) throw new Error(`Fare service answered ${pay.status}`);
+  if (pay.status >= 400) {
+    const reason = typeof pay.body === "object" && pay.body ? String((pay.body as AnyObj).reason ?? (pay.body as AnyObj).error ?? "") : "";
+    // refused before payment (bad request, no transaction): the approved paid call was not used
+    throw Object.assign(new Error(`Fare service answered ${pay.status}${reason ? `: ${reason}` : ""}`), { unpaid: !pay.txHash && pay.status !== 402 });
+  }
   const fares = normalizeFares(pay.body, q.originTz);
   return { fares, paid: { amount: pay.amount, token: pay.token, txHash: pay.txHash }, mock: false, rawCount: fares.length, raw: pay.body };
 }
