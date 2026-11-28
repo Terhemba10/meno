@@ -1,7 +1,8 @@
 import "server-only";
 import { newId, type DB } from "../db";
+import { activityStmt } from "../repo";
+import { accessToken } from "./av-oauth";
 import type { UserRow } from "../auth/sessions";
-import { decrypt } from "../crypto";
 import { liveAgentVault, recordedAgentVault, type AgentVault } from "./agentvault";
 import { liveRates } from "./fx";
 import { llmFor, type Llm } from "./llm";
@@ -16,10 +17,11 @@ export function modeFor(user: UserRow): RunMode {
   return process.env.LIVE_X402 === "1" && !!user.av_access_token_enc ? "live" : "mock";
 }
 
-export function agentVaultFor(user: UserRow, mode: RunMode): AgentVault {
+/** Agent Vault access tokens last ~5 minutes: live runs always use a freshly refreshed one. */
+export async function agentVaultFor(db: DB, user: UserRow, mode: RunMode): Promise<AgentVault | null> {
   if (mode === "live") {
-    const token = decrypt(user.av_access_token_enc);
-    if (token) return liveAgentVault(token);
+    const token = await accessToken(db, user);
+    return token ? liveAgentVault(token) : null;
   }
   return recordedAgentVault({
     limits: { perTransaction: user.av_limit_per_tx, confirmAbove: user.av_limit_confirm_above },
@@ -33,12 +35,19 @@ export async function startRun(
   opts: { trigger: RunContext["trigger"]; budgetMs?: number; llm?: Llm | null; av?: AgentVault; mode?: RunMode; tripIds?: string[]; rates?: Record<string, number>; fareOverride?: RunContext["fareOverride"] } = { trigger: "manual" },
 ) {
   const mode = opts.mode ?? modeFor(user);
+  const av = opts.av ?? (await agentVaultFor(db, user, mode));
+  if (!av) {
+    // never fall back to MOCK silently in live mode: tell the owner, pay nothing
+    const summary = "Agent Vault sign-in expired. Reconnect Agent Vault in Get started. Nothing was paid.";
+    await db.batch([activityStmt(user.id, { kind: "agent_log", title: "Agent Vault needs reconnecting", detail: summary, tone: "bad" })], "write");
+    return { summary, steps: [], usedLlm: false };
+  }
   const rates = opts.rates ?? (await liveRates(db)).rates;
   const ctx: RunContext = {
     db,
     user,
     mode,
-    av: opts.av ?? agentVaultFor(user, mode),
+    av,
     llm: opts.llm === undefined ? llmFor(user.llm_provider) : opts.llm,
     rates,
     runId: newId("run_"),
