@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme";
 import { TrustBadge } from "@/components/ui";
+import { SiteFooter } from "@/components/site-footer";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -18,6 +19,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <TrustBadge className="mt-6 w-full justify-center" />
         </div>
       </main>
+      <SiteFooter />
     </div>
   );
 }

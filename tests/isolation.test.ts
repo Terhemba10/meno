@@ -138,3 +138,18 @@ describe("database rows", () => {
     expect(Object.getPrototypeOf(row)).toBe(Object.prototype);
   });
 });
+
+describe("account deletion", () => {
+  it("removes the user and everything they own, and nothing of anyone else", async () => {
+    const { deleteAccount } = await import("@/server/repo");
+    const { db, a, b } = await twoUsers();
+    await createTrip(db, a.id, trip);
+    await seedSample(db, a.id);
+    await createTrip(db, b.id, trip);
+    await deleteAccount(db, a.id);
+    expect(await one(db, "SELECT id FROM users WHERE id = ?", [a.id])).toBeNull();
+    for (const t of ["trips", "fare_checks", "fares", "bookings", "activity", "notifications", "sessions"])
+      expect(await all(db, `SELECT id FROM ${t === "sessions" ? "sessions" : t} WHERE user_id = ?`.replace("SELECT id FROM sessions", "SELECT token_hash FROM sessions"), [a.id])).toHaveLength(0);
+    expect(await listTrips(db, b.id)).toHaveLength(1);
+  });
+});

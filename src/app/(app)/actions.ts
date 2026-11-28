@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/current";
+import { endSession, requireUser } from "@/server/auth/current";
 import { airportByCode } from "@/server/airports";
 import {
   createTrip,
@@ -11,6 +11,7 @@ import {
   getTrip,
   logActivity,
   removeSample,
+  deleteAccount,
   setSkipped,
   setNotificationPref,
   setTripPaused,
@@ -154,4 +155,13 @@ export async function skipStepAction(step: string, skipped: boolean) {
   else list.delete(step);
   await setSkipped(await db(), user.id, JSON.stringify([...list]));
   revalidatePath("/", "layout");
+}
+
+/** Permanently deletes the signed-in user's account (requires typing DELETE). */
+export async function deleteAccountAction(confirm: string) {
+  const user = await requireUser();
+  if (confirm.trim() !== "DELETE") return { ok: false, message: "Type DELETE to confirm." };
+  await deleteAccount(await db(), user.id);
+  await endSession();
+  redirect("/sign-in?error=account-deleted");
 }

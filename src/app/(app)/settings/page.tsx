@@ -3,6 +3,7 @@ import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
 import { hasSample, notificationPrefs } from "@/server/repo";
 import { setupState } from "@/server/setup";
+import { DeleteAccount } from "./delete-account";
 
 export const metadata = { title: "Settings" };
 
@@ -10,6 +11,7 @@ export default async function SettingsPage() {
   const u = await requireUser();
   const d = (await db());
   return (
+    <div className="space-y-6">
     <SettingsView
       user={{
         name: u.name ?? "",
@@ -30,5 +32,7 @@ export default async function SettingsPage() {
       hasSample={await hasSample(d, u.id)}
       erc8004Id={process.env.MENO_ERC8004_AGENT_ID || null}
     />
+      <DeleteAccount />
+    </div>
   );
 }

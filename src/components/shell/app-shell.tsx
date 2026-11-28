@@ -8,6 +8,7 @@ import { Sidebar, type ProfileInfo } from "./sidebar";
 import { ThemeAccountSync, ThemeToggle } from "@/components/theme";
 import { saveThemeAction, updateSettingsAction } from "@/app/(app)/actions";
 import { titleFor } from "@/lib/nav";
+import { SiteFooter } from "@/components/site-footer";
 import type { MenoState } from "@/components/logo";
 
 export function AppShell({
@@ -139,6 +140,7 @@ export function AppShell({
         <main id="main" className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
           {children}
         </main>
+        <SiteFooter className="border-t border-border" />
       </div>
     </div>
   );
