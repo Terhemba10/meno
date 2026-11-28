@@ -5,7 +5,7 @@ import { localToUtc, type Fare, type Layover } from "./rules";
 import type { AgentVault } from "./agentvault";
 
 export type FareQuery = { origin: string; destination: string; date: string; adults: number; cabin: string; originTz: string };
-export type FareResult = { fares: Fare[]; paid: { amount: number; token: string; txHash: string | null }; mock: boolean; rawCount: number };
+export type FareResult = { fares: Fare[]; paid: { amount: number; token: string; txHash: string | null }; mock: boolean; rawCount: number; raw?: unknown };
 
 /**
  * Live: one x402 payment per search via Agent Vault's pay_request (Buy flight search, 0.023 USD₮).
@@ -22,7 +22,7 @@ export async function liveSearch(av: AgentVault, walletHandle: string, q: FareQu
   });
   if (pay.status >= 400) throw new Error(`Fare service answered ${pay.status}`);
   const fares = normalizeFares(pay.body, q.originTz);
-  return { fares, paid: { amount: pay.amount, token: pay.token, txHash: pay.txHash }, mock: false, rawCount: fares.length };
+  return { fares, paid: { amount: pay.amount, token: pay.token, txHash: pay.txHash }, mock: false, rawCount: fares.length, raw: pay.body };
 }
 
 /* ---------- normaliser: accepts common flight-offer shapes ---------- */

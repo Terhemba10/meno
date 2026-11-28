@@ -133,7 +133,14 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
         if (ctx.mode === "live") {
           const handle = ctx.user.av_wallet_handle ?? (await ctx.av.catalog()).wallets[0]?.card;
           if (!handle) return { error: "No Agent Vault wallet available to pay for fare data." };
+          // owner-approved allowance of real x402 calls (app_kv "live:x402:allowance"); one is used atomically per paid call
+          const took = await run(ctx.db, "UPDATE app_kv SET value = CAST(CAST(value AS INTEGER) - 1 AS TEXT), updated_at = ? WHERE key = 'live:x402:allowance' AND CAST(value AS INTEGER) > 0", [nowIso()]);
+          if (took.changes !== 1) return { error: "No approved real x402 calls left. The owner approves each real fare check." };
           result = await liveSearch(ctx.av, handle, q, `${t.id}:${date}:${ctx.runId}`);
+          await run(ctx.db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:lastFareBody', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", [
+            JSON.stringify({ date, route: `${q.origin}-${q.destination}`, parsed: result.fares.length, raw: result.raw }).slice(0, 60_000),
+            nowIso(),
+          ]);
         } else if (ctx.fareOverride) {
           result = ctx.fareOverride(q);
         } else {
@@ -303,6 +310,14 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       const st = state(ctx, String(trip_id));
       if (!t) return { error: "unknown trip" };
       if (!st.pick || st.pick.classification === "over-budget") return { error: "No bookable fare picked. Run pick_cheapest first." };
+      if (ctx.mode === "live" && process.env.LIVE_AGENTVAULT_FILLS !== "1") {
+        // real run, step by step: the booking.com sign-in waits for the owner's explicit go
+        if (!st.identity?.allowed) return { error: "Run verify_identity first." };
+        await ctx.db.execute(
+          activityStmt(ctx.user.id, { kind: "agent_log", title: "Booking step waits for your go", detail: "Real Agent Vault sign-ins are switched off until you approve them. Nothing was filled.", tone: "idle", tripId: t.id }),
+        );
+        return { skipped: true, reason: "Real Agent Vault sign-in is switched off until the owner approves it. Stop here for this trip." };
+      }
       if (!st.identity) return { error: "Run verify_identity first." };
       if (!st.identity.allowed) return { error: `Identity check failed: ${st.identity.reason}` };
       const open = await one<BookingRow>(ctx.db, "SELECT * FROM bookings WHERE trip_id = ? AND user_id = ? AND status IN ('prepared','approval','approved') ORDER BY prepared_at DESC LIMIT 1", [t.id, ctx.user.id]);

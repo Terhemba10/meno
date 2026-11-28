@@ -211,3 +211,38 @@ describe("agent loop with an LLM (scripted)", () => {
     expect((await one<{ status: string }>(db, "SELECT status FROM bookings"))!.status).toBe("approval");
   });
 });
+
+describe("real-run guards (live mode, no network)", () => {
+  it("no real x402 call without an owner-approved allowance; exactly one per allowance", async () => {
+    const { db, user } = await setup();
+    await createTrip(db, user.id, tripIn());
+    let paid = 0;
+    const liveAv = { ...av(user), mode: "live" as const, payRequest: async () => (paid++, { status: 200, body: [], amount: 0.023, token: "USDT", txHash: "0xabc" }) };
+    await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x' WHERE id = ?", [user.id]);
+    const u = await fresh(db, user.id);
+    const go2 = () => startRun(db, u, { trigger: "test", mode: "live", llm: null, rates: RATES, av: liveAv });
+    await go2();
+    expect(paid).toBe(0); // allowance 0 → refused
+    await run(db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:x402:allowance', '1', ?)", [new Date().toISOString()]);
+    await go2();
+    await go2();
+    expect(paid).toBe(1); // exactly one
+    expect((await one<{ value: string }>(db, "SELECT value FROM app_kv WHERE key = 'live:x402:allowance'"))!.value).toBe("0");
+  });
+
+  it("live mode with fills off stops before the sign-in (nothing filled, no false alert)", async () => {
+    const { db, user } = await setup();
+    await createTrip(db, user.id, tripIn());
+    await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x' WHERE id = ?", [user.id]);
+    await run(db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:x402:allowance', '1', ?)", [new Date().toISOString()]);
+    const body = { data: [{ id: "o1", price: { grandTotal: "1080.00", base: "1000.00", currency: "USD" }, itineraries: [{ segments: [{ departure: { iataCode: "DOH", at: "2027-12-18T23:40:00" }, arrival: { iataCode: "LOS", at: "2027-12-19T05:30:00" }, carrierCode: "QR", number: "1405" }] }] }] };
+    let signIns = 0;
+    const liveAv = { ...av(user), mode: "live" as const, payRequest: async () => ({ status: 200, body, amount: 0.023, token: "USDT", txHash: "0xabc" }), signIn: async () => (signIns++, { session: "s", ok: true, detail: "" }) };
+    await startRun(db, await fresh(db, user.id), { trigger: "test", mode: "live", llm: null, rates: RATES, av: liveAv });
+    expect(signIns).toBe(0);
+    expect(await one(db, "SELECT id FROM activity WHERE title = 'Booking step waits for your go'")).not.toBeNull();
+    expect(await one(db, "SELECT id FROM activity WHERE kind = 'error_signin_failed'")).toBeNull();
+    const fc = (await one<{ tx_hash: string; mock: number; x402_amount: number }>(db, "SELECT tx_hash, mock, x402_amount FROM fare_checks"))!;
+    expect(fc).toMatchObject({ tx_hash: "0xabc", mock: 0, x402_amount: 0.023 });
+  });
+});
