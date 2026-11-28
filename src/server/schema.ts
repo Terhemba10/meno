@@ -212,4 +212,15 @@ export const SCHEMA: string[] = [
   CREATE INDEX agent_runs_user ON agent_runs(user_id, started_at);
   CREATE TABLE app_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)
   `,
+  // v4: Telegram one-time link tokens (Phase 5), daily summary bookkeeping
+  `
+  CREATE TABLE telegram_links (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+  );
+  ALTER TABLE users ADD COLUMN last_summary_date TEXT
+  `,
 ];

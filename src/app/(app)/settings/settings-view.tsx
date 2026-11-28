@@ -9,7 +9,7 @@ import { ThemeSelect } from "@/components/theme";
 import { SampleToggle } from "@/components/sample-toggle";
 import { EVENTS, type EventKind } from "@/lib/events";
 import { SETUP_STEPS, type StepKey } from "@/lib/setup-steps";
-import { setNotificationPrefAction, setPausedAction, updateSettingsAction } from "../actions";
+import { disconnectTelegramAction, sendSummaryNowAction, sendTestNotificationAction, setNotificationPrefAction, setPausedAction, updateSettingsAction } from "../actions";
 
 type Prefs = Record<string, { telegram: boolean; email: boolean }>;
 export type SettingsUser = {
@@ -60,7 +60,8 @@ export function SettingsView({
   );
   const [paused, setPaused] = useState(user.paused);
   const [pausing, startPause] = useTransition();
-  const [tested, setTested] = useState(false);
+  const [tested, setTested] = useState("");
+  const [testing, startTest] = useTransition();
   const groups = [...new Set(EVENTS.map((e) => e.group))];
 
   return (
@@ -122,7 +123,14 @@ export function SettingsView({
       <Card id="notifications">
         <CardHeader title="Notifications" sub="Important alerts arrive at once with sound. Routine ones arrive silently on Telegram and in one daily summary email." />
         <div className="space-y-4">
-          {!user.telegram && (
+          {user.telegram ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-ok-bg p-3 text-sm text-ok-fg">
+              <span>Telegram connected (@MenoFlightBot). Commands there: /status, /pause, /resume.</span>
+              <button type="button" className="min-h-9 font-medium underline" onClick={() => startTest(() => disconnectTelegramAction())}>
+                Disconnect
+              </button>
+            </div>
+          ) : (
             <p className="rounded-lg bg-wait-bg p-3 text-sm text-wait-fg">
               Telegram isn&apos;t connected yet. <Link href="/get-started?step=telegram" className="font-medium underline">Connect Telegram</Link> for instant alerts with an Approve button.
             </p>
@@ -146,13 +154,39 @@ export function SettingsView({
             <Field label="Daily summary email at" htmlFor="summary" hint={`Your local time (${user.timezone})`}>
               <Input id="summary" type="time" defaultValue={user.summary_time} onChange={(e) => e.target.value && s.save({ summary_time: e.target.value })} />
             </Field>
-            <div className="flex items-end">
-              <Button type="button" variant="secondary" onClick={() => setTested(true)}>
-                <Send aria-hidden className="size-4" /> Send test notification
+            <div className="flex flex-wrap items-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={testing}
+                onClick={() =>
+                  startTest(async () => {
+                    const r = await sendTestNotificationAction();
+                    setTested(`Telegram: ${r.telegram} · Email: ${r.email}`);
+                  })
+                }
+              >
+                <Send aria-hidden className="size-4" /> {testing ? "Sending…" : "Send test notification"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={testing}
+                onClick={() =>
+                  startTest(async () => {
+                    setTested((await sendSummaryNowAction()).message);
+                  })
+                }
+              >
+                Email me today&apos;s summary now
               </Button>
             </div>
           </div>
-          {tested && <p role="status" className="text-sm text-wait-fg">Nothing was sent: Telegram and email alerts are coming soon.</p>}
+          {tested && (
+            <p role="status" className="text-sm text-muted">
+              {tested}
+            </p>
+          )}
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-sm">

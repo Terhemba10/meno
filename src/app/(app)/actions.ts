@@ -126,12 +126,8 @@ export async function saveThemeAction(theme: string) {
 export async function setPausedAction(paused: boolean) {
   const user = await requireUser();
   await updateSettings((await db()), user.id, { paused });
-  await logActivity((await db()), user.id, {
-    kind: paused ? "meno_paused" : "meno_resumed",
-    title: paused ? "Meno paused" : "Meno resumed",
-    detail: paused ? "No fare checks, x402 payments or bookings until you resume." : "Fare checks run on your schedule again.",
-    tone: paused ? "idle" : "watch",
-  });
+  const detail = paused ? "No fare checks, x402 payments or bookings until you resume." : "Fare checks run on your schedule again.";
+  await (await import("@/server/events")).logAndNotify(await db(), user.id, { kind: paused ? "meno_paused" : "meno_resumed", title: paused ? "Meno paused" : "Meno resumed", detail, tone: paused ? "idle" : "watch" }, { title: paused ? "Meno paused" : "Meno resumed", body: detail });
   revalidatePath("/", "layout");
 }
 
@@ -192,4 +188,52 @@ export async function simulateApprovalAction(bookingId: string, answer: "approve
   };
   await applyOutcome(ctx, b, answer === "approve" ? { kind: "success", reference: `MOCK-${b.id.slice(-6).toUpperCase()}` } : { kind: "denied" });
   revalidatePath("/", "layout");
+}
+
+/* ---------------- notifications (Phase 5) ---------------- */
+
+/** One-time t.me/MenoFlightBot?start=<token> link (30 min). Tapping Start links the chat automatically. */
+export async function createTelegramLinkAction(): Promise<{ url: string }> {
+  const user = await requireUser();
+  const { createLinkToken } = await import("@/server/telegram");
+  return { url: (await createLinkToken(await db(), user.id)).url };
+}
+
+export async function disconnectTelegramAction() {
+  const user = await requireUser();
+  await (await import("@/server/telegram-bot")).unlinkTelegram(await db(), user.id);
+  revalidatePath("/", "layout");
+}
+
+/** Sends a test alert on both channels right away and reports what happened on each. */
+export async function sendTestNotificationAction(): Promise<{ telegram: string; email: string }> {
+  const user = await requireUser();
+  const d = await db();
+  const { logAndNotify } = await import("@/server/events");
+  await logAndNotify(
+    d,
+    user.id,
+    { kind: "agent_note", title: "Test notification", detail: "Sent from Settings.", tone: "idle" },
+    { title: "Test notification from Meno", body: "If you can read this, Meno can reach you here. Alerts look like this: a title, what happened, the time and a link.", link: `${process.env.APP_URL ?? ""}/settings` },
+  );
+  const rows = await (await import("@/server/db")).all<{ channel: string; status: string; last_error: string | null }>(
+    d,
+    "SELECT channel, status, last_error FROM notifications WHERE user_id = ? AND title = 'Test notification from Meno' ORDER BY created_at DESC LIMIT 2",
+    [user.id],
+  );
+  const say = (ch: string) => {
+    const r = rows.find((x) => x.channel === ch);
+    return !r ? "not sent" : r.status === "sent" ? "sent ✓" : `${r.status}${r.last_error ? `: ${r.last_error}` : ""}`;
+  };
+  revalidatePath("/", "layout");
+  return { telegram: say("telegram"), email: say("email") };
+}
+
+/** Sends today's summary email now (routine updates waiting for the daily summary). */
+export async function sendSummaryNowAction(): Promise<{ message: string }> {
+  const user = await requireUser();
+  const r = (await (await import("@/server/dispatch")).sendDailySummaries(await db(), { userId: user.id, force: true }))[0];
+  if (!r) return { message: "Nothing to send." };
+  if (r.sent) return { message: `Summary sent with ${r.items} update${r.items === 1 ? "" : "s"}.` };
+  return { message: r.items ? `Couldn't send it (${r.reason}).` : "No routine updates are waiting for a summary yet." };
 }

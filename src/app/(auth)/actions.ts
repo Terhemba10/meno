@@ -7,7 +7,7 @@ import { cancelCode, requestCode, verifyCode } from "@/server/auth/codes";
 import { upsertUser } from "@/server/auth/sessions";
 import { endSession, startSession } from "@/server/auth/current";
 import { codeEmail, sendEmail } from "@/server/email";
-import { logActivity } from "@/server/repo";
+import { logAndNotify } from "@/server/events";
 import { describeAgent } from "@/server/ua";
 
 export type CodeRequestState = { ok: boolean; message?: string; retryInSec?: number; googleHint?: boolean };
@@ -51,12 +51,13 @@ export async function verifyCodeAction(email: string, code: string, next: string
   const [user, isNew] = await upsertUser((await db()), r.email);
   const ua = (await headers()).get("user-agent");
   await startSession(user.id, ua);
-  await logActivity((await db()), user.id, {
-    kind: "account_new_signin",
-    title: isNew ? "Account created" : "New sign-in",
-    detail: `Signed in with an email code${ua ? ` · ${describeAgent(ua)}` : ""}`,
-    tone: "idle",
-  });
+  const how = `an email code${ua ? ` · ${describeAgent(ua)}` : ""}`;
+  await logAndNotify(
+    await db(),
+    user.id,
+    { kind: "account_new_signin", title: isNew ? "Account created" : "New sign-in", detail: `Signed in with ${how}`, tone: "idle" },
+    { title: isNew ? "Welcome to Meno" : "New sign-in to Meno", body: `Someone signed in to your Meno account with ${how}. If this wasn't you, sign out everywhere and contact us.`, link: `${process.env.APP_URL ?? ""}/activity` },
+  );
   redirect(isNew ? "/get-started" : safeNext(next));
 }
 

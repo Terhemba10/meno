@@ -51,3 +51,53 @@ export function codeEmail(code: string): Omit<Mail, "to"> {
 </td></tr></table></body></html>`,
   };
 }
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function shell(inner: string, preheader: string) {
+  return `<!doctype html><html><head><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"></head>
+<body style="margin:0;padding:24px;background:#f5f7fa;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a">
+<span style="display:none;max-height:0;overflow:hidden">${esc(preheader)}</span>
+<table role="presentation" width="100%" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #dde3ea;border-radius:12px">
+<tr><td style="padding:24px">${inner}
+<p style="margin:24px 0 0;font-size:13px;color:#4b5563">🔒 Meno never sees your card or password. Change which alerts you get in Settings → Notifications.</p>
+</td></tr></table></body></html>`;
+}
+
+/** One alert: clear title, what happened, the time, and a link to the activity. */
+export function alertEmail(a: { title: string; body: string; link?: string | null; at: string; timeZone: string; important: boolean }): Omit<Mail, "to"> {
+  const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: a.timeZone }).format(new Date(a.at));
+  const button = a.link
+    ? `<p style="margin:20px 0 0"><a href="${esc(a.link)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:8px">${
+        /approvals/.test(a.link) ? "Review and approve" : "Open in Meno"
+      }</a></p>`
+    : "";
+  return {
+    subject: a.title,
+    text: `${a.title}\n\n${a.body}\n\n${when} (${a.timeZone})${a.link ? `\n${a.link}` : ""}\n\nMeno never sees your card or password.`,
+    html: shell(
+      `<p style="margin:0 0 4px;font-size:13px;color:${a.important ? "#8a3a07" : "#4b5563"};font-weight:600">${a.important ? "Important" : "Meno update"}</p>
+<h1 style="margin:0 0 12px;font-size:19px;line-height:1.3;color:#0f172a">${esc(a.title)}</h1>
+<p style="margin:0 0 8px;font-size:15px;line-height:1.5;color:#0f172a">${esc(a.body)}</p>
+<p style="margin:0;font-size:13px;color:#4b5563">${esc(when)} · ${esc(a.timeZone)}</p>${button}`,
+      a.body,
+    ),
+  };
+}
+
+/** The once-a-day email with every routine update. */
+export function summaryEmail(a: { items: { title: string; body: string; at: string }[]; timeZone: string; appUrl: string }): Omit<Mail, "to"> {
+  const fmt = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeStyle: "short", timeZone: a.timeZone }).format(new Date(iso));
+  const rows = a.items
+    .map((i) => `<tr><td style="padding:8px 0;border-top:1px solid #eef1f5;font-size:14px;color:#0f172a"><strong>${esc(i.title)}</strong><br><span style="color:#4b5563">${esc(i.body)} · ${fmt(i.at)}</span></td></tr>`)
+    .join("");
+  return {
+    subject: `Your Meno summary: ${a.items.length} update${a.items.length === 1 ? "" : "s"} today`,
+    text: `Your Meno summary\n\n${a.items.map((i) => `• ${i.title} (${fmt(i.at)}): ${i.body}`).join("\n")}\n\n${a.appUrl}/activity`,
+    html: shell(
+      `<h1 style="margin:0 0 12px;font-size:19px;color:#0f172a">Today with Meno</h1><table role="presentation" width="100%">${rows}</table>
+<p style="margin:20px 0 0"><a href="${esc(a.appUrl)}/activity" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:8px">See all activity</a></p>`,
+      `${a.items.length} updates from Meno today`,
+    ),
+  };
+}

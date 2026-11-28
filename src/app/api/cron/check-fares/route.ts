@@ -42,6 +42,7 @@ export async function POST(req: Request) {
     const r = await startRun(d, u, { trigger: "cron", budgetMs: Math.max(5_000, 45_000 - (Date.now() - started)) });
     results.push({ user: u.id.slice(0, 6), summary: r.summary });
   }
+  await (await import("@/server/dispatch")).dispatch(d, { limit: 40 }).catch(() => {});
   return NextResponse.json({ ok: true, ran: true, users: results.length, results });
 }
 

@@ -50,5 +50,8 @@ export async function startRun(
     appUrl: process.env.APP_URL ?? "http://localhost:3000",
     fareOverride: opts.fareOverride,
   };
-  return runAgent(ctx);
+  const result = await runAgent(ctx);
+  // alerts go out right away (Telegram + email by priority); failures are retried later
+  await (await import("../dispatch")).dispatch(db, { userId: user.id }).catch(() => {});
+  return result;
 }

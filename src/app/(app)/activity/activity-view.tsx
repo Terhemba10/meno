@@ -16,6 +16,8 @@ export type NoteView = {
   status: "queued" | "sent" | "failed-retrying" | "failed" | "in-summary" | "undeliverable";
   created_at: string;
   sample: number;
+  last_error?: string | null;
+  mock?: number;
 };
 
 const STATUS: Record<NoteView["status"], { tone: "ok" | "watch" | "wait" | "idle" | "bad"; label: string }> = {
@@ -24,7 +26,7 @@ const STATUS: Record<NoteView["status"], { tone: "ok" | "watch" | "wait" | "idle
   "failed-retrying": { tone: "wait", label: "Failed, retrying" },
   failed: { tone: "bad", label: "Failed" },
   "in-summary": { tone: "idle", label: "In daily summary" },
-  undeliverable: { tone: "bad", label: "Can't deliver (email in test mode)" },
+  undeliverable: { tone: "idle", label: "Not delivered" },
 };
 
 export function ActivityView({ items, notes, initialTab, timeZone }: { items: Item[]; notes: NoteView[]; initialTab?: string; timeZone: string }) {
@@ -76,7 +78,8 @@ export function ActivityView({ items, notes, initialTab, timeZone }: { items: It
                   </div>
                   {n.sample ? <Badge tone="idle">Sample data</Badge> : null}
                   <Badge tone={n.priority === "important" ? "wait" : "idle"}>{n.priority === "important" ? "Important" : "Routine"}</Badge>
-                  <Badge tone={STATUS[n.status].tone}>{STATUS[n.status].label}</Badge>
+                  {n.mock ? <Badge tone="wait">MOCK</Badge> : null}
+                  <Badge tone={STATUS[n.status].tone}>{n.status === "undeliverable" && n.last_error ? n.last_error : STATUS[n.status].label}</Badge>
                 </li>
               ))}
             </ul>

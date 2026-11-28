@@ -16,7 +16,7 @@ import { skipStepAction } from "../actions";
 type State = "done" | "skipped" | "todo";
 
 /** Steps whose detection is still simulated in this phase (labelled MOCK in their panels). */
-const LATER: Partial<Record<StepKey, string>> = { self: "soon", telegram: "soon" };
+const LATER: Partial<Record<StepKey, string>> = { self: "soon" };
 
 export function Wizard({
   initial,
@@ -62,7 +62,7 @@ export function Wizard({
     vault: <VaultPanel connected={av.connected} accessChosen={av.accessChosen} />,
     card: <CardPanel cardLabel={av.card} limitsConfirmed={av.limitsConfirmed} connected={av.accessChosen} tripMax={tripMax ?? 1200} />,
     login: <LoginPanel loginLabel={av.login} connected={av.accessChosen} />,
-    telegram: <TelegramPanel done={st("telegram") === "done"} onDone={simulate("telegram")} />,
+    telegram: <TelegramPanel done={st("telegram") === "done"} />,
     wallet: wallet ? (
       <div className="space-y-4">
         {st("wallet") === "done" && <DoneLine>Wallet funded. Fare checks can be paid.</DoneLine>}

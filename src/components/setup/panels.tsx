@@ -5,9 +5,10 @@
  * PHASE 2 = UI only. Every "Simulate" button is MOCK and is replaced by real detection:
  *  - Self: @selfxyz/agent-sdk requestRegistration() QR + waitForCompletion() polling (Phase 6)
  *  - Agent Vault: OAuth sign-in, then get_token_catalog polling for cards/logins/wallets (Phase 4)
- *  - Telegram: t.me/<bot>?start=<one-time token>, linked by the bot webhook (Phase 5)
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { createTelegramLinkAction } from "@/app/(app)/actions";
 import clsx from "clsx";
 import { QRCodeSVG } from "qrcode.react";
 import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, Smartphone } from "lucide-react";
@@ -150,29 +151,40 @@ export function SelfPanel({ done, onDone }: PanelProps) {
 }
 
 /* ---------- 6. Telegram ---------- */
-export function TelegramPanel({ done, onDone }: PanelProps) {
+/** Real: opens t.me/MenoFlightBot?start=<one-time token>; the bot links the chat; this page notices by itself. */
+export function TelegramPanel({ done }: { done: boolean }) {
+  const router = useRouter();
   const [opened, setOpened] = useState(false);
-  if (done) return <DoneLine>Telegram connected. Email alerts go to your confirmed email.</DoneLine>;
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    if (!opened || done) return;
+    const t = setInterval(() => router.refresh(), 4000);
+    return () => clearInterval(t);
+  }, [opened, done, router]);
+  if (done) return <DoneLine>Telegram connected. Alerts arrive instantly; email alerts go to your confirmed email.</DoneLine>;
   return (
     <div className="space-y-4">
-      <Steps
-        items={["Click Connect Telegram. Telegram opens the Meno bot.", "Tap Start. That's all: no codes to copy.", "This step turns ✓ by itself."]}
-      />
+      <Steps items={["Click Connect Telegram. Telegram opens the Meno bot (@MenoFlightBot).", "Tap Start. That's all: no codes to copy.", "This step turns ✓ by itself."]} />
       <Button
         type="button"
-        onClick={() => {
-          setOpened(true);
-          // MOCK: Phase 5 opens https://t.me/<MenoBot>?start=<one-time link token>
+        onClick={async () => {
+          setErr("");
+          const w = window.open("", "_blank");
+          try {
+            const { url } = await createTelegramLinkAction();
+            if (w) w.location.href = url;
+            else window.location.href = url;
+            setOpened(true);
+          } catch {
+            w?.close();
+            setErr("Couldn't create a link. Try again.");
+          }
         }}
       >
         Connect Telegram <ExternalLink aria-hidden className="size-4" />
       </Button>
-      {opened && (
-        <>
-          <Waiting>Waiting for you to tap Start in Telegram…</Waiting>
-          <Simulate onClick={onDone} label="Simulate Start tapped" />
-        </>
-      )}
+      {err && <p role="alert" className="text-sm text-bad-fg">{err}</p>}
+      {opened && <Waiting>Waiting for you to tap Start in Telegram… (the link works once, for 30 minutes)</Waiting>}
     </div>
   );
 }

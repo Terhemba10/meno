@@ -346,7 +346,7 @@ export async function maxUsdTripPrice(db: DB, userId: string) {
 /* ---------------- account deletion ---------------- */
 /** Permanently deletes the user and every row they own, in one transaction. */
 export async function deleteAccount(db: DB, userId: string) {
-  const owned = ["notification_prefs", "notifications", "activity", "fares", "bookings", "fare_checks", "trips", "sessions"];
+  const owned = ["telegram_links", "agent_runs", "notification_prefs", "notifications", "activity", "fares", "bookings", "fare_checks", "trips", "sessions"];
   const email = (await one<{ email: string }>(db, "SELECT email FROM users WHERE id = ?", [userId]))?.email;
   await batch(db, [
     ...owned.map((t) => ({ sql: `DELETE FROM ${t} WHERE user_id = ?`, args: [userId] })),
