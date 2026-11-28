@@ -15,6 +15,10 @@ export type Fare = {
   arriveLocal?: string | null;
   stops: number;
   layovers: Layover[];
+  /** whole journey in minutes, when the source reports it (Buy's flight search gives no layover times) */
+  durationMins?: number | null;
+  /** where the fare can be booked, when the source gives it */
+  bookingUrl?: string | null;
   base: number;
   bags: number;
   fees: number;
@@ -75,6 +79,11 @@ export function evaluateFare(f: Fare, r: TripRules, rates: Rates): Verdict {
   const longest = Math.max(0, ...f.layovers.map((l) => l.mins));
   if (longest > r.maxLayoverH * 60) reasons.push(`Layover ${Math.floor(longest / 60)}h ${longest % 60}m: over ${r.maxLayoverH}h max`);
   if (!r.allowOvernightChange && f.layovers.some((l) => l.airportChange && l.overnight)) reasons.push("Overnight airport change: not allowed");
+  // stops without layover times: only safe when the whole journey is shorter than the max layover
+  if (f.stops > 0 && f.layovers.length === 0 && !(f.durationMins != null && f.durationMins <= r.maxLayoverH * 60)) {
+    const d = f.durationMins != null ? ` (journey ${Math.floor(f.durationMins / 60)}h ${f.durationMins % 60}m)` : "";
+    reasons.push(`Layover time not reported${d}: can't confirm it's under ${r.maxLayoverH}h`);
+  }
   let total: number | null = null;
   try {
     total = convert(fareTotal(f), f.currency, r.currency, rates);

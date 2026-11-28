@@ -32,7 +32,7 @@ export async function agentVaultFor(db: DB, user: UserRow, mode: RunMode): Promi
 export async function startRun(
   db: DB,
   user: UserRow,
-  opts: { trigger: RunContext["trigger"]; budgetMs?: number; llm?: Llm | null; av?: AgentVault; mode?: RunMode; tripIds?: string[]; rates?: Record<string, number>; fareOverride?: RunContext["fareOverride"] } = { trigger: "manual" },
+  opts: { trigger: RunContext["trigger"]; budgetMs?: number; llm?: Llm | null; av?: AgentVault; mode?: RunMode; tripIds?: string[]; rates?: Record<string, number>; fareOverride?: RunContext["fareOverride"]; replay?: RunContext["replay"] } = { trigger: "manual" },
 ) {
   const mode = opts.mode ?? modeFor(user);
   const av = opts.av ?? (await agentVaultFor(db, user, mode));
@@ -58,6 +58,7 @@ export async function startRun(
     tripIds: opts.tripIds,
     appUrl: process.env.APP_URL ?? "http://localhost:3000",
     fareOverride: opts.fareOverride,
+    replay: opts.replay,
   };
   const result = await runAgent(ctx);
   // alerts go out right away (Telegram + email by priority); failures are retried later

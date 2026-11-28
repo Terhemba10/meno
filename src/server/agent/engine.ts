@@ -8,7 +8,7 @@ import { FLIGHTS_X402_PRICE } from "@/lib/celo";
 import { celoscanTx, money } from "@/lib/format";
 import type { EventKind } from "@/lib/events";
 import { capAllows, convert, evaluateFare, namesMatch, pickCheapest, round2, type Fare, type FarePick, type Rates, type TripRules } from "./rules";
-import { liveSearch, mockSearch, nextSearchDate, type LiveOutcome } from "./fares";
+import { liveSearch, mockSearch, nextSearchDate, normalizeFares, type LiveOutcome } from "./fares";
 import type { AgentVault, CatalogCard } from "./agentvault";
 import { isBookingCom } from "./av-oauth";
 import type { Llm, Msg, ToolSpec } from "./llm";
@@ -40,6 +40,8 @@ export type RunContext = {
   appUrl: string;
   /** tests only: replaces the fare search */
   fareOverride?: (q: { origin: string; destination: string; date: string }) => import("./fares").FareResult;
+  /** Re-process one already-paid live answer (no payment): replaces that check's rows, keeps its tx hash. */
+  replay?: { tripId: string; date: string; body: unknown; txHash: string; amount: number; replacesCheckId: string };
 };
 
 const M = (ctx: RunContext) => (ctx.mode === "mock" ? "[MOCK] " : "");
@@ -133,7 +135,21 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
 
       let result;
       try {
-        if (ctx.mode === "live") {
+        if (ctx.mode === "live" && ctx.replay?.tripId === t.id) {
+          // re-reads an answer that was ALREADY PAID (its tx is on Celo), e.g. after a parser fix. Never calls pay_request.
+          const rp = ctx.replay;
+          date = rp.date;
+          q = { ...q, date: rp.date };
+          await ctx.db.batch(
+            [
+              { sql: "DELETE FROM fares WHERE check_id = ? AND user_id = ?", args: [rp.replacesCheckId, ctx.user.id] },
+              { sql: "DELETE FROM fare_checks WHERE id = ? AND user_id = ? AND tx_hash = ?", args: [rp.replacesCheckId, ctx.user.id, rp.txHash] },
+            ],
+            "write",
+          );
+          const fares = normalizeFares(rp.body, q.originTz, rp.date);
+          result = { fares, paid: { amount: rp.amount, token: "USDT", txHash: rp.txHash, confirmed: true }, mock: false, rawCount: fares.length, replayed: true };
+        } else if (ctx.mode === "live") {
           const handle = ctx.user.av_wallet_handle ?? (await ctx.av.catalog()).wallets[0]?.card;
           if (!handle) return { error: "No Agent Vault wallet available to pay for fare data." };
           const pendKey = `x402:pending:${ctx.user.id}`;
@@ -207,7 +223,8 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
           await run(ctx.db, "DELETE FROM app_kv WHERE key = ?", [pendKey]);
           result = out.result;
           await run(ctx.db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:lastFareBody', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", [
-            JSON.stringify({ date, route: `${q.origin}-${q.destination}`, parsed: result.fares.length, raw: result.raw }).slice(0, 60_000),
+            // the whole answer (logos dropped) so a parser fix can re-read it without paying again
+            JSON.stringify({ date, route: `${q.origin}-${q.destination}`, parsed: result.fares.length, raw: result.raw }, (k, v) => (k === "airline_logo" ? undefined : v)).slice(0, 400_000),
             nowIso(),
           ]);
         } else if (ctx.fareOverride) {
@@ -241,7 +258,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             args: [
               newId("f_"), ctx.user.id, checkId, t.id, f.airline, f.flight, f.departUtc, f.arriveLocal ?? null, f.stops, Math.max(0, ...f.layovers.map((l) => l.mins)),
-              f.base, f.bags, f.fees, f.currency, usd, v.valid ? 1 : 0, v.reasons.join("; ") || null, JSON.stringify({ id: f.id, departLocal: f.departLocal, layovers: f.layovers }),
+              f.base, f.bags, f.fees, f.currency, usd, v.valid ? 1 : 0, v.reasons.join("; ") || null, JSON.stringify({ id: f.id, departLocal: f.departLocal, layovers: f.layovers, durationMins: f.durationMins ?? null, bookingUrl: f.bookingUrl ?? null }),
             ],
           };
         }),
@@ -250,7 +267,9 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       await ctx.db.batch(stmts, "write");
 
       const tok = result.paid.token === "USDT" ? "USD₮" : result.paid.token;
-      if (result.mock || result.paid.confirmed !== false) {
+      if (result.replayed) {
+        // the payment is already in Activity (with its Celoscan link): no second payment entry or alert
+      } else if (result.mock || result.paid.confirmed !== false) {
         const paidDetail = result.mock ? `MOCK: no payment made (a live check costs ${FLIGHTS_X402_PRICE} USD₮)` : `Paid ${result.paid.amount} ${tok} on Celo`;
         await record(
           ctx,

@@ -5,7 +5,7 @@ import { localToUtc, type Fare, type Layover } from "./rules";
 import type { AgentVault, PayPending } from "./agentvault";
 
 export type FareQuery = { origin: string; destination: string; date: string; adults: number; cabin: string; originTz: string };
-export type FareResult = { fares: Fare[]; paid: { amount: number; token: string; txHash: string | null; confirmed?: boolean }; mock: boolean; rawCount: number; raw?: unknown; rawText?: string };
+export type FareResult = { fares: Fare[]; paid: { amount: number; token: string; txHash: string | null; confirmed?: boolean }; mock: boolean; rawCount: number; raw?: unknown; rawText?: string; replayed?: boolean };
 /** A live search either returns fares, or a payment still open/declined in Agent Vault. A refusal before payment throws (with unpaid: true). */
 export type LiveOutcome =
   | { kind: "fares"; result: FareResult }
@@ -46,7 +46,7 @@ export async function liveSearch(
     // refused before payment (bad request, no transaction): the approved paid call was not used
     throw Object.assign(new Error(pay.message ?? `Fare service answered ${pay.status}${reason ? `: ${reason}` : ""}`), { unpaid: true });
   }
-  const fares = normalizeFares(pay.body, q.originTz);
+  const fares = normalizeFares(pay.body, q.originTz, q.date);
   const confirmed = outcome === "paid";
   return {
     kind: "fares",
@@ -59,8 +59,67 @@ type AnyObj = Record<string, unknown>;
 const num = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/[^0-9.]/g, "")) : NaN);
 const str = (v: unknown) => (typeof v === "string" ? v : v === undefined || v === null ? "" : String(v));
 
-export function normalizeFares(body: unknown, originTz: string): Fare[] {
+/** "12:50 AM" / "1:45 PM+1" on "2026-12-20" → "2026-12-20T00:50" (local) */
+export function clockToLocal(day: string, clock: string): string | null {
+  const m = /^\s*(\d{1,2}):(\d{2})\s*([AP]M)\s*(?:\+(\d+))?\s*$/i.exec(clock);
+  if (!m || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  let h = Number(m[1]) % 12;
+  if (m[3].toUpperCase() === "PM") h += 12;
+  const d = new Date(day + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + Number(m[4] ?? 0));
+  return `${d.toISOString().slice(0, 10)}T${String(h).padStart(2, "0")}:${m[2]}`;
+}
+/** "26 hr 25 min" / "25 hr" / "45 min" → minutes */
+export function durationToMins(s: unknown): number | null {
+  if (typeof s !== "string") return null;
+  const h = /(\d+)\s*h/i.exec(s), mi = /(\d+)\s*m/i.exec(s);
+  return h || mi ? Number(h?.[1] ?? 0) * 60 + Number(mi?.[1] ?? 0) : null;
+}
+
+/**
+ * Buy's flight search (provider mrscraper), the real shape seen on 28 Nov 2026:
+ * { output: { fare: { currency }, flights: { flights: [{ airline, flight_number, departure_time: "12:50 AM",
+ *   arrival_time: "7:15 AM+1", duration, stops, price: "$959", segments: [{ origin, destination, date }], booking_url }] } } }
+ * The price is the full one-way fare shown for one adult; no layover times are given.
+ */
+function buyFlights(root: AnyObj, searchDate: string | undefined, originTz: string): Fare[] | null {
+  const out = (root.output ?? root) as AnyObj;
+  const list = ((out.flights as AnyObj | undefined)?.flights ?? null) as AnyObj[] | null;
+  if (!Array.isArray(list)) return null;
+  const currency = str(((out.fare as AnyObj | undefined)?.currency) ?? "USD").toUpperCase() || "USD";
+  const fares: Fare[] = [];
+  list.forEach((x, i) => {
+    const segs = (Array.isArray(x.segments) ? x.segments : []) as AnyObj[];
+    const day = str(segs[0]?.date) || searchDate || "";
+    const departLocal = clockToLocal(day, str(x.departure_time));
+    const total = num(x.price);
+    if (!departLocal || !Number.isFinite(total)) return;
+    fares.push({
+      id: `buy_${i}_${str(x.flight_number).replace(/\s+/g, "")}`,
+      airline: str(x.airline),
+      flight: str(x.flight_number),
+      departLocal,
+      departUtc: localToUtc(departLocal, originTz),
+      arriveLocal: clockToLocal(day, str(x.arrival_time)),
+      stops: Number.isFinite(num(x.stops)) ? num(x.stops) : Math.max(0, segs.length - 1),
+      layovers: [],
+      durationMins: durationToMins(x.duration),
+      base: total,
+      bags: 0,
+      fees: 0,
+      currency,
+      bookingUrl: str(x.booking_url) || null,
+    });
+  });
+  return fares;
+}
+
+export function normalizeFares(body: unknown, originTz: string, searchDate?: string): Fare[] {
   const root = (typeof body === "string" ? safeJson(body) : body) as AnyObj | unknown[] | null;
+  if (root && !Array.isArray(root)) {
+    const buy = buyFlights(root, searchDate, originTz);
+    if (buy) return buy;
+  }
   const list: unknown[] = Array.isArray(root) ? root : ((root as AnyObj)?.data ?? (root as AnyObj)?.offers ?? (root as AnyObj)?.flights ?? (root as AnyObj)?.results ?? []) as unknown[];
   const out: Fare[] = [];
   list.forEach((o, i) => {
