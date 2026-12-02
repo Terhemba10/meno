@@ -7,9 +7,15 @@ import "server-only";
  */
 export type SendResult = { ok: true; id: string } | { ok: false; reason: "not-configured" | "sender-test-mode" | "rejected" | "network"; detail?: string };
 
+/** Resend's shared test sender only reaches the owner. A verified domain in EMAIL_FROM switches this off by itself. */
+export const emailTestMode = () => /@resend\.dev\b/i.test(process.env.EMAIL_FROM ?? "") && !!process.env.OWNER_EMAIL;
+export const emailBlocked = (address: string) => emailTestMode() && address.trim().toLowerCase() !== process.env.OWNER_EMAIL!.trim().toLowerCase();
+export const NEEDS_DOMAIN = "Email alerts need a verified domain. Use Telegram.";
+
 export type Mail = { to: string; subject: string; html: string; text: string };
 
 export async function sendEmail(mail: Mail): Promise<SendResult> {
+  if (emailBlocked(mail.to)) return { ok: false, reason: "sender-test-mode" };
   const key = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
   if (!key || !from) return { ok: false, reason: "not-configured" };

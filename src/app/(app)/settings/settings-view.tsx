@@ -26,7 +26,9 @@ export type SettingsUser = {
   send_everything: boolean;
   llm_provider: string;
   telegram: boolean;
-  ask_before_check: boolean;
+  auto_checks_per_day: number;
+  max_booking_usd: number | null;
+  emailOk: boolean;
 };
 
 const CURRENCIES = ["USD", "QAR", "NGN", "GBP", "EUR", "AED", "GHS", "KES", "ZAR", "INR", "CAD"];
@@ -60,7 +62,6 @@ export function SettingsView({
   const [perEvent, setPerEvent] = useState<Record<string, { telegram: boolean; email: boolean }>>(() =>
     Object.fromEntries(EVENTS.map((e) => [e.kind, prefs[e.kind] ?? { telegram: true, email: true }])),
   );
-  const [askFirst, setAskFirst] = useState(user.ask_before_check);
   const [paused, setPaused] = useState(user.paused);
   const [pausing, startPause] = useTransition();
   const [tested, setTested] = useState("");
@@ -102,7 +103,7 @@ export function SettingsView({
           <Field label="Name" htmlFor="name">
             <Input id="name" defaultValue={user.name} maxLength={80} onBlur={(e) => e.target.value !== user.name && s.save({ name: e.target.value })} />
           </Field>
-          <Field label="Email (alerts go here)" htmlFor="email">
+          <Field label={user.emailOk ? "Email (alerts go here)" : "Email"} htmlFor="email">
             <Input id="email" value={user.email} readOnly aria-readonly />
           </Field>
           <Field label="Time zone" htmlFor="tz" hint="Used for the daily summary and times in Meno.">
@@ -124,8 +125,12 @@ export function SettingsView({
       </Card>
 
       <Card id="notifications">
-        <CardHeader title="Notifications" sub="Important alerts arrive at once with sound. Routine ones arrive silently on Telegram and in one daily summary email." />
+        <CardHeader
+          title="Notifications"
+          sub={user.emailOk ? "Important alerts arrive at once with sound. Routine ones arrive silently on Telegram and in one daily summary email." : "Important alerts arrive on Telegram at once with sound. Routine ones arrive silently."}
+        />
         <div className="space-y-4">
+          {!user.emailOk && <p className="rounded-lg bg-wait-bg p-3 text-sm text-wait-fg">Email alerts need a verified domain – use Telegram.</p>}
           {user.telegram ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-ok-bg p-3 text-sm text-ok-fg">
               <span>Telegram connected (@MenoFlightBot). Commands there: /status, /pause, /resume.</span>
@@ -140,8 +145,8 @@ export function SettingsView({
           )}
           <div className="flex items-center justify-between gap-4 rounded-lg bg-surface-2 p-3">
             <label htmlFor="everything" className="text-sm">
-              <span className="block font-medium">Send everything instantly on both channels</span>
-              <span className="text-muted">Off by default. Routine events then skip the daily summary.</span>
+              <span className="block font-medium">{user.emailOk ? "Send everything instantly on both channels" : "Send everything on Telegram with sound"}</span>
+              <span className="text-muted">{user.emailOk ? "Off by default. Routine events then skip the daily summary." : "Off by default."}</span>
             </label>
             <Switch
               id="everything"
@@ -150,13 +155,13 @@ export function SettingsView({
                 setEverything(v);
                 s.save({ send_everything: v });
               }}
-              label="Send everything instantly on both channels"
+              label={user.emailOk ? "Send everything instantly on both channels" : "Send everything on Telegram with sound"}
             />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Daily summary email at" htmlFor="summary" hint={`Your local time (${user.timezone})`}>
+            {user.emailOk && <Field label="Daily summary email at" htmlFor="summary" hint={`Your local time (${user.timezone})`}>
               <Input id="summary" type="time" defaultValue={user.summary_time} onChange={(e) => e.target.value && s.save({ summary_time: e.target.value })} />
-            </Field>
+            </Field>}
             <div className="flex flex-wrap items-end gap-2">
               <Button
                 type="button"
@@ -171,7 +176,7 @@ export function SettingsView({
               >
                 <Send aria-hidden className="size-4" /> {testing ? "Sending…" : "Send test notification"}
               </Button>
-              <Button
+              {user.emailOk && <Button
                 type="button"
                 variant="ghost"
                 disabled={testing}
@@ -182,7 +187,7 @@ export function SettingsView({
                 }
               >
                 Email me today&apos;s summary now
-              </Button>
+              </Button>}
             </div>
           </div>
           {tested && (
@@ -198,13 +203,13 @@ export function SettingsView({
                   <th className="py-2 font-medium">Event</th>
                   <th className="py-2 font-medium">Priority</th>
                   <th className="py-2 text-center font-medium">Telegram</th>
-                  <th className="py-2 text-center font-medium">Email</th>
+                  {user.emailOk && <th className="py-2 text-center font-medium">Email</th>}
                 </tr>
               </thead>
               {groups.map((g) => (
                 <tbody key={g}>
                   <tr>
-                    <th colSpan={4} className="pb-1 pt-4 text-left text-xs font-semibold uppercase text-muted">
+                    <th colSpan={user.emailOk ? 4 : 3} className="pb-1 pt-4 text-left text-xs font-semibold uppercase text-muted">
                       {g}
                     </th>
                   </tr>
@@ -214,7 +219,7 @@ export function SettingsView({
                       <td className="py-2">
                         <Badge tone={e.priority === "important" ? "wait" : "idle"}>{e.priority === "important" ? "Important" : "Routine"}</Badge>
                       </td>
-                      {(["telegram", "email"] as const).map((ch) => (
+                      {(user.emailOk ? (["telegram", "email"] as const) : (["telegram"] as const)).map((ch) => (
                         <td key={ch} className="py-2 text-center">
                           <Switch
                             checked={perEvent[e.kind][ch]}
@@ -256,20 +261,23 @@ export function SettingsView({
             </Select>
           </Field>
         </div>
-        <div className="mt-4 flex items-center justify-between gap-4 rounded-lg bg-surface-2 p-3">
-          <label htmlFor="askfirst" className="text-sm">
-            <span className="block font-medium">Ask me before each fare check</span>
-            <span className="text-muted">Meno sends Approve and Decline buttons on Telegram and by email. One approval pays for one check (0.023 USD₮).</span>
-          </label>
-          <Switch
-            id="askfirst"
-            checked={askFirst}
-            onChange={(v) => {
-              setAskFirst(v);
-              s.save({ ask_before_check: v });
-            }}
-            label="Ask me before each fare check"
-          />
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <Field label="Automatic paid checks per day" htmlFor="auto" hint="0 to 10. With 0, Meno asks you before every paid check. Paid only from your own Agent Vault wallet.">
+            <Input
+              id="auto"
+              inputMode="numeric"
+              defaultValue={String(user.auto_checks_per_day)}
+              onBlur={(e) => e.target.value.trim() !== String(user.auto_checks_per_day) && s.save({ auto_checks_per_day: e.target.value.trim() })}
+            />
+          </Field>
+          <Field label="Max booking price (USD)" htmlFor="maxbook" hint="Meno never asks to book anything above this. Empty: only each trip's own max counts.">
+            <Input
+              id="maxbook"
+              inputMode="decimal"
+              defaultValue={user.max_booking_usd ?? ""}
+              onBlur={(e) => e.target.value.trim() !== String(user.max_booking_usd ?? "") && s.save({ max_booking_usd: e.target.value.trim() })}
+            />
+          </Field>
         </div>
       </Card>
 

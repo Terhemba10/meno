@@ -3,6 +3,7 @@ import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
 import { hasSample, notificationPrefs } from "@/server/repo";
 import { setupState } from "@/server/setup";
+import { emailBlocked } from "@/server/email";
 import { backupLeft } from "@/server/auth/twofa";
 import { Security } from "./security";
 import { DeleteAccount } from "./delete-account";
@@ -28,14 +29,16 @@ export default async function SettingsPage() {
         send_everything: !!u.send_everything,
         llm_provider: u.llm_provider,
         telegram: !!u.telegram_chat_id,
-        ask_before_check: !!u.ask_before_check,
+        auto_checks_per_day: u.auto_checks_per_day,
+        max_booking_usd: u.max_booking_usd,
+        emailOk: !emailBlocked(u.email),
       }}
       prefs={await notificationPrefs(d, u.id)}
       setup={await setupState(d, u)}
       hasSample={await hasSample(d, u.id)}
       erc8004Id={process.env.MENO_ERC8004_AGENT_ID || null}
     />
-      <Security totp={!!u.totp_on} email={!!u.email2fa_on} backupLeft={u.totp_on ? await backupLeft(d, u.id) : 0} />
+      <Security emailOk={!emailBlocked(u.email)} totp={!!u.totp_on} email={!!u.email2fa_on} backupLeft={u.totp_on ? await backupLeft(d, u.id) : 0} />
       <DeleteAccount />
     </div>
   );

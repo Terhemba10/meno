@@ -63,6 +63,8 @@ export type UserRow = {
   twofa_fails: number;
   twofa_locked_until: string | null;
   ask_before_check: number;
+  auto_checks_per_day: number;
+  max_booking_usd: number | null;
 };
 
 /** Finds or creates the user for a verified email (or a Google account). Returns [user, isNew]. */

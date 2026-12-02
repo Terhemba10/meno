@@ -8,6 +8,7 @@ import { dateOnly, money, timeOnly } from "@/lib/format";
 import { AGENT_VAULT_APPROVALS, WHY_AGENT_VAULT } from "@/lib/setup-steps";
 import { MockAnswer } from "./mock-answer";
 import { AskCards } from "./ask-cards";
+import { overMaxBooking } from "@/server/user-limits";
 import { openApprovals } from "@/server/approvals";
 import { BookingSignIn } from "./booking-signin";
 import { signInAllowed, signInView } from "@/server/agent/signin";
@@ -20,9 +21,9 @@ export const metadata = { title: "Approvals" };
 export default async function ApprovalsPage() {
   const user = await requireUser();
   const d = await db();
-  const pending = await listBookings(d, user.id, "approval");
+  const pending = (await listBookings(d, user.id, "approval")).filter((b) => !overMaxBooking(user, b.total_usd));
   const signIn = await signInView(d, user.id);
-  const asks = await openApprovals(d, user.id);
+  const asks = (await openApprovals(d, user.id)).filter((a) => a.kind !== "booking" || !a.payload || !overMaxBooking(user, (JSON.parse(a.payload) as { totalUsd: number }).totalUsd));
   return (
     <div>
       <LiveRefresh />

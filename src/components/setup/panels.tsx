@@ -46,7 +46,7 @@ function Waiting({ children }: { children: ReactNode }) {
 /* ---------- 1. Email ---------- */
 export function EmailPanel({ done }: PanelProps) {
   return done ? (
-    <DoneLine>Email confirmed. Alerts go to this address.</DoneLine>
+    <DoneLine>Email confirmed.</DoneLine>
   ) : (
     <p className="text-sm text-muted">Sign in with your email and the 6-digit code we send you.</p>
   );
@@ -63,7 +63,7 @@ export function TelegramPanel({ done }: { done: boolean }) {
     const t = setInterval(() => router.refresh(), 4000);
     return () => clearInterval(t);
   }, [opened, done, router]);
-  if (done) return <DoneLine>Telegram connected. Alerts arrive instantly; email alerts go to your confirmed email.</DoneLine>;
+  if (done) return <DoneLine>Telegram connected. Alerts arrive instantly.</DoneLine>;
   return (
     <div className="space-y-4">
       <Steps items={["Click Connect Telegram. Telegram opens the Meno bot (@MenoFlightBot).", "Tap Start. That's all: no codes to copy.", "This step turns ✓ by itself."]} />

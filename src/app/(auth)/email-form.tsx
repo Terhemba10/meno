@@ -27,7 +27,7 @@ const ERRORS: Record<string, string> = {
   "account-deleted": "Your account and all its data were deleted. Thanks for trying Meno.",
 };
 
-export function EmailForm({ mode, error, googleReady }: { mode: "sign-in" | "sign-up"; error?: string; googleReady: boolean }) {
+export function EmailForm({ mode, error, googleReady, emailOpen }: { mode: "sign-in" | "sign-up"; error?: string; googleReady: boolean; emailOpen: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [msg, setMsg] = useState<{ text: string; google?: boolean } | null>(error && ERRORS[error] ? { text: ERRORS[error] } : null);
@@ -40,7 +40,7 @@ export function EmailForm({ mode, error, googleReady }: { mode: "sign-in" | "sig
       <p className="mt-2 text-sm text-muted">
         {signUp
           ? "Tired after work, busy with exams, or booking for your mum? Meno watches fares, finds the cheapest one in your budget and asks you to approve. One tap, and it's booked."
-          : "Sign in with a one-time code. No password to remember."}
+          : emailOpen ? "Sign in with Google or a one-time code. No password to remember." : "Sign in with your Google account. No password to remember."}
       </p>
 
       {googleReady && (
@@ -51,13 +51,20 @@ export function EmailForm({ mode, error, googleReady }: { mode: "sign-in" | "sig
           >
             <GoogleIcon /> Continue with Google
           </a>
-          <div className="my-6 flex items-center gap-3 text-sm text-muted">
-            <span className="h-px flex-1 bg-border" /> or use your email <span className="h-px flex-1 bg-border" />
-          </div>
+          {emailOpen && (
+            <div className="my-6 flex items-center gap-3 text-sm text-muted">
+              <span className="h-px flex-1 bg-border" /> or use your email <span className="h-px flex-1 bg-border" />
+            </div>
+          )}
         </>
       )}
 
-      <form
+      {!emailOpen && msg && (
+        <p role="alert" className="mt-4 flex items-start gap-2 rounded-lg bg-wait-bg p-3 text-sm text-wait-fg">
+          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" /> {msg.text}
+        </p>
+      )}
+      {emailOpen && <form
         className={googleReady ? "space-y-4" : "mt-6 space-y-4"}
         onSubmit={(e) => {
           e.preventDefault();
@@ -84,7 +91,7 @@ export function EmailForm({ mode, error, googleReady }: { mode: "sign-in" | "sig
         <Button type="submit" className="w-full" disabled={pending}>
           <Mail aria-hidden className="size-4" /> {pending ? "Sending…" : "Email me a code"}
         </Button>
-      </form>
+      </form>}
 
       <p className="mt-6 text-center text-sm text-muted">
         {signUp ? (

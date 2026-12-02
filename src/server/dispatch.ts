@@ -1,7 +1,7 @@
 import "server-only";
 import { all, one, run, type DB } from "./db";
 import type { UserRow } from "./auth/sessions";
-import { alertEmail, sendEmail, summaryEmail, type Mail, type SendResult } from "./email";
+import { alertEmail, emailBlocked, NEEDS_DOMAIN, sendEmail, summaryEmail, type Mail, type SendResult } from "./email";
 import { escapeHtml, sendTelegram, type TgButton } from "./telegram";
 import { approvalById, decisionUrl } from "./approvals";
 import { AGENT_VAULT_APPROVALS, WHY_AGENT_VAULT } from "@/lib/setup-steps";
@@ -126,6 +126,11 @@ export async function dispatch(db: DB, opts: { userId?: string; limit?: number; 
     }
 
     // email
+    if (emailBlocked(u.email)) {
+      await setStatus(db, r.id, "undeliverable", { error: NEEDS_DOMAIN });
+      result.undeliverable++;
+      continue;
+    }
     if (!instant) {
       await setStatus(db, r.id, "in-summary");
       result.summary++;
@@ -146,7 +151,7 @@ export async function dispatch(db: DB, opts: { userId?: string; limit?: number; 
       emailsToday++;
       result.sent++;
     } else if (res.reason === "sender-test-mode" || res.reason === "not-configured") {
-      await setStatus(db, r.id, "undeliverable", { error: res.reason === "sender-test-mode" ? "Email sender is in test mode (only the owner's inbox works)" : "Email isn't configured" });
+      await setStatus(db, r.id, "undeliverable", { error: res.reason === "sender-test-mode" ? NEEDS_DOMAIN : "Email isn't configured" });
       result.undeliverable++;
     } else {
       await retry(db, r, `Email ${res.reason}${res.detail ? ` ${res.detail}` : ""}`);
@@ -175,6 +180,10 @@ export async function sendDailySummaries(db: DB, opts: { userId?: string; force?
   const users = await all<UserRow>(db, `SELECT * FROM users ${opts.userId ? "WHERE id = ?" : ""}`, opts.userId ? [opts.userId] : []);
   const out: { user: string; sent: boolean; items: number; reason?: string }[] = [];
   for (const u of users) {
+    if (emailBlocked(u.email)) {
+      if (opts.force) out.push({ user: u.id, sent: false, items: 0, reason: "blocked" });
+      continue;
+    }
     const { date, hm } = localNow(u.timezone, opts.now);
     if (!opts.force && (hm < u.summary_time || u.last_summary_date === date)) continue;
     const items = await all<Row>(db, "SELECT * FROM notifications WHERE user_id = ? AND channel = 'email' AND status = 'in-summary' ORDER BY created_at", [u.id]);

@@ -11,6 +11,7 @@ import { capAllows, convert, evaluateFare, namesMatch, pickCheapest, round2, typ
 import { liveSearch, mockSearch, nextSearchDate, normalizeFares, type LiveOutcome } from "./fares";
 import type { AgentVault, CatalogCard } from "./agentvault";
 import { isBookingCom } from "./av-oauth";
+import { overMaxBooking, returnAutoCheck, takeAutoCheck } from "../user-limits";
 import { plainError } from "@/lib/plain-error";
 import { checkSignIn, signInAllowed, type PreparedBooking } from "./signin";
 import { askApproval, recentlyDeclined, returnApproval, takeApproval } from "../approvals";
@@ -52,7 +53,7 @@ const appLink = (ctx: RunContext, path: string) => `${ctx.appUrl.replace(/\/$/, 
 
 /** Writes one activity row and queues its notifications in a single transaction. */
 /** A fare-data payment still open in Agent Vault (app_kv "x402:pending:<userId>"): collected before any new paid call. */
-type OpenPayment = { tripId: string; date: string; key: string; wait: string | null; idempotencyKey: string | null; at: string; expiresAt: string | null; approvalId?: string | null };
+type OpenPayment = { tripId: string; date: string; key: string; wait: string | null; idempotencyKey: string | null; at: string; expiresAt: string | null; approvalId?: string | null; autoDay?: string | null };
 
 async function record(ctx: RunContext, a: ActivityInput & { kind: EventKind }, notice?: Omit<Notice, "kind" | "mock">) {
   const act = activityStmt(ctx.user.id, { ...a, title: M(ctx) + a.title });
@@ -157,7 +158,12 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
           if (!handle) return { error: "No Agent Vault wallet available to pay for fare data." };
           const pendKey = `x402:pending:${ctx.user.id}`;
           let approvalId: string | null = null;
-          const giveBack = () => (approvalId ? returnApproval(ctx.db, approvalId) : run(ctx.db, "UPDATE app_kv SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT), updated_at = ? WHERE key = 'live:x402:allowance'", [nowIso()]));
+          let autoDay: string | null = null;
+          // nothing was paid: the user gets their approval (or automatic check) back
+          const giveBack = async () => {
+            if (approvalId) await returnApproval(ctx.db, approvalId);
+            else if (autoDay) await returnAutoCheck(ctx.db, ctx.user.id, autoDay);
+          };
           const budgetMs = Math.max(0, ctx.deadline - Date.now() - 8_000);
           const open = await one<{ value: string }>(ctx.db, "SELECT value FROM app_kv WHERE key = ?", [pendKey]);
           let out: LiveOutcome;
@@ -165,24 +171,23 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
             // a fare-data payment is still open in Agent Vault (waiting for the owner): collect it, never start a second one
             const p = JSON.parse(open.value) as OpenPayment;
             approvalId = p.approvalId ?? null;
+            autoDay = p.autoDay ?? null;
             if (p.tripId !== t.id) return { error: "A fare-data payment for another trip is waiting for approval in Agent Vault. Meno collects it first." };
             date = p.date;
             q = { ...q, date: p.date };
             out = await liveSearch(ctx.av, handle, q, p.key, { budgetMs, resume: { wait: p.wait, resumeKey: p.idempotencyKey } });
           } else {
-            if (ctx.user.ask_before_check) {
-              // this user approves every paid check themselves (Telegram, email or Approvals): one yes, one payment
-              const ap = await takeApproval(ctx.db, ctx.user.id, "fare_check", t.id);
-              if (!ap) {
+            // this user's own yes (one yes, one payment), or one of this user's own automatic checks. Nothing is shared.
+            const ap = await takeApproval(ctx.db, ctx.user.id, "fare_check", t.id);
+            if (ap) approvalId = ap.id;
+            else {
+              autoDay = await takeAutoCheck(ctx.db, ctx.user.id);
+              if (!autoDay) {
                 if (await recentlyDeclined(ctx.db, ctx.user.id, "fare_check", t.id)) return { error: "The owner declined this fare check. Nothing paid." };
                 await askApproval(ctx.db, ctx.user.id, { kind: "fare_check", tripId: t.id, title: `Check fares ${t.from_code} → ${t.to_code}?`, body: `One live fare check for ${t.name || "your trip"} costs ${FLIGHTS_X402_PRICE} USD₮ from your Agent Vault wallet. Nothing is paid until you approve.` });
                 return { error: "Waiting for the owner to approve this fare check. Nothing paid." };
               }
-              approvalId = ap.id;
             }
-            // owner-approved allowance of real x402 calls (app_kv "live:x402:allowance"); one is used atomically per paid call
-            const took = approvalId ? { changes: 1 } : await run(ctx.db, "UPDATE app_kv SET value = CAST(CAST(value AS INTEGER) - 1 AS TEXT), updated_at = ? WHERE key = 'live:x402:allowance' AND CAST(value AS INTEGER) > 0", [nowIso()]);
-            if (took.changes !== 1) return { error: "No approved real x402 calls left. The owner approves each real fare check." };
             try {
               out = await liveSearch(ctx.av, handle, q, `${t.id}:${date}:${ctx.runId}`, { budgetMs });
             } catch (e) {
@@ -197,7 +202,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
           ]);
           const route = `${t.from_code} → ${t.to_code}`;
           if (out.kind === "pending") {
-            const p: OpenPayment = { tripId: t.id, date, key: open ? (JSON.parse(open.value) as OpenPayment).key : `${t.id}:${date}:${ctx.runId}`, wait: out.pending.wait, idempotencyKey: out.pending.idempotencyKey, at: open ? (JSON.parse(open.value) as OpenPayment).at : nowIso(), expiresAt: out.pending.expiresAt, approvalId };
+            const p: OpenPayment = { tripId: t.id, date, key: open ? (JSON.parse(open.value) as OpenPayment).key : `${t.id}:${date}:${ctx.runId}`, wait: out.pending.wait, idempotencyKey: out.pending.idempotencyKey, at: open ? (JSON.parse(open.value) as OpenPayment).at : nowIso(), expiresAt: out.pending.expiresAt, approvalId, autoDay };
             await run(ctx.db, "INSERT INTO app_kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", [pendKey, JSON.stringify(p), nowIso()]);
             if (!open) {
               const who = out.pending.site ? ` to ${out.pending.site}` : "";
@@ -225,7 +230,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
             // never retried with a new request: it could pay twice. Kept only if Agent Vault gave a key to re-check it.
             if (out.pending?.idempotencyKey) {
               const prev = open ? (JSON.parse(open.value) as OpenPayment) : null;
-              const p: OpenPayment = { tripId: t.id, date, key: prev?.key ?? `${t.id}:${date}:${ctx.runId}`, wait: null, idempotencyKey: out.pending.idempotencyKey, at: prev?.at ?? nowIso(), expiresAt: null, approvalId };
+              const p: OpenPayment = { tripId: t.id, date, key: prev?.key ?? `${t.id}:${date}:${ctx.runId}`, wait: null, idempotencyKey: out.pending.idempotencyKey, at: prev?.at ?? nowIso(), expiresAt: null, approvalId, autoDay };
               await run(ctx.db, "INSERT INTO app_kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", [pendKey, JSON.stringify(p), nowIso()]);
             } else await run(ctx.db, "DELETE FROM app_kv WHERE key = ?", [pendKey]);
             await record(
@@ -421,6 +426,12 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       const st = state(ctx, String(trip_id));
       if (!t) return { error: "unknown trip" };
       if (!st.pick || st.pick.classification === "over-budget") return { error: "No bookable fare picked. Run pick_cheapest first." };
+      const askUsd = convert(st.pick.total, t.currency, "USD", ctx.rates);
+      if (overMaxBooking(ctx.user, askUsd)) {
+        const text = `${t.from_code} → ${t.to_code} at ${money(askUsd)} is above your max booking price (${money(ctx.user.max_booking_usd!)}). Meno won't ask to book it.`;
+        await record(ctx, { kind: "fare_check_done", title: "Above your max booking price", detail: text, tone: "idle", tripId: t.id }, { title: "Above your max booking price", body: text, link: appLink(ctx, "/settings") });
+        return { skipped: true, reason: "Above the owner's max booking price. Stop here for this trip." };
+      }
       if (ctx.mode === "live" && !signInAllowed()) {
         // real run, step by step: the booking.com sign-in waits for the owner's explicit go
         if (!st.identity?.allowed) return { error: "Run verify_identity first." };
@@ -497,6 +508,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       const b = await one<BookingRow & { av_session: string | null }>(ctx.db, "SELECT * FROM bookings WHERE id = ? AND user_id = ?", [String(booking_id), ctx.user.id]);
       if (!b) return { error: "unknown booking" };
       if (b.status !== "prepared") return { error: `Booking is ${b.status}, not prepared.` };
+      if (overMaxBooking(ctx.user, b.total_usd)) return { error: "Above the owner's max booking price. Meno doesn't ask to pay it." };
       const cat = await ctx.av.catalog("https://www.booking.com");
       const card = cat.cards[0];
       if (!card) return { error: "No card in Agent Vault." };
@@ -610,12 +622,17 @@ export async function resolveApprovals(ctx: RunContext) {
     if (nowUsd === null || Math.abs(nowUsd - b.total_usd) > Math.max(1, b.total_usd * 0.01)) {
       const msg = nowUsd === null ? `${b.airline} ${b.flight} is no longer offered.` : `${b.airline} ${b.flight} is now ${money(nowUsd)} (was ${money(b.total_usd)}).`;
       if (nowUsd !== null) await run(ctx.db, "UPDATE bookings SET total_usd = ? WHERE id = ? AND user_id = ?", [nowUsd, b.id, ctx.user.id]);
+      if (overMaxBooking(ctx.user, nowUsd ?? b.total_usd)) {
+        const text = `${msg} That is above your max booking price (${money(ctx.user.max_booking_usd!)}). Deny it in Agent Vault.`;
+        await record(ctx, { kind: "agent_note", title: `Too expensive now · ${b.route}`, detail: text, tone: "bad", tripId: b.trip_id, bookingId: b.id }, { title: `Too expensive now · ${b.route}`, body: text, link: appLink(ctx, "/approvals") });
+        continue;
+      }
       await record(ctx, { kind: "price_changed", title: `Price changed before booking · ${b.route}`, detail: msg, tone: "wait", tripId: b.trip_id, bookingId: b.id }, {
         title: `Price changed · ${b.route}`,
         body: `${msg} Check before you approve in Agent Vault.`,
         link: appLink(ctx, "/approvals"),
       });
-    } else {
+    } else if (!overMaxBooking(ctx.user, b.total_usd)) {
       await record(ctx, { kind: "price_recheck", title: `Price re-checked · ${b.route}`, detail: `Still ${money(b.total_usd)} after ${ctx.user.approval_timer_min} min. Still waiting for your approval.`, tone: "wait", tripId: b.trip_id, bookingId: b.id }, {
         title: `Still ${money(b.total_usd)} · ${b.route}`,
         body: `The price hasn't changed. Approve in Agent Vault when you're ready.`,

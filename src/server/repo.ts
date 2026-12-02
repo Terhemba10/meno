@@ -257,7 +257,8 @@ const SETTINGS: Record<string, (v: unknown) => unknown> = {
   send_everything: bool,
   llm_provider: (v) => (v === "gemini" || v === "anthropic" ? v : undefined),
   only_book_verified: bool,
-  ask_before_check: bool,
+  auto_checks_per_day: (v) => (v !== "" && v !== null && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 10 ? Number(v) : undefined),
+  max_booking_usd: (v) => (v === null || v === "" ? null : Number.isFinite(Number(v)) && Number(v) >= 1 && Number(v) <= 100_000 ? Math.round(Number(v) * 100) / 100 : undefined),
   wallet_address: (v) => (v === null || v === "" ? null : typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v.trim()) ? v.trim() : undefined),
   av_limits_confirmed: bool,
   av_limit_per_tx: money,
@@ -355,7 +356,7 @@ export async function maxUsdTripPrice(db: DB, userId: string) {
 /* ---------------- account deletion ---------------- */
 /** Permanently deletes the user and every row they own, in one transaction. */
 export async function deleteAccount(db: DB, userId: string) {
-  const owned = ["backup_codes", "login_challenges", "action_approvals", "self_sessions", "telegram_links", "agent_runs", "notification_prefs", "notifications", "activity", "fares", "bookings", "fare_checks", "trips", "sessions"];
+  const owned = ["auto_checks", "backup_codes", "login_challenges", "action_approvals", "self_sessions", "telegram_links", "agent_runs", "notification_prefs", "notifications", "activity", "fares", "bookings", "fare_checks", "trips", "sessions"];
   const email = (await one<{ email: string }>(db, "SELECT email FROM users WHERE id = ?", [userId]))?.email;
   await batch(db, [
     ...owned.map((t) => ({ sql: `DELETE FROM ${t} WHERE user_id = ?`, args: [userId] })),

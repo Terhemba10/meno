@@ -16,7 +16,7 @@ export default function PrivacyPage() {
       <H2>What we store</H2>
       <UL>
         <li>
-          <strong>Your name and email address</strong>, from your Google account or the email you sign in with. Your email is also where we send alerts.
+          <strong>Your name and email address</strong>, from your Google account or the email you sign in with. Email alerts go there when email is available for your account.
         </li>
         <li>
           <strong>Your trips and settings</strong>: routes, dates, budgets, preferences, notification choices, and the fares and bookings Meno finds for them, plus a

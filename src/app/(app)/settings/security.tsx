@@ -10,7 +10,7 @@ import { beginTotpAction, confirmTotpAction, manageTwoFactorAction, sendManageCo
 type Job = "email-on" | "email-off" | "totp-off" | "backup-new";
 
 /** Settings → Security: authenticator app, backup codes and email codes. Every change needs a fresh code. */
-export function Security({ totp, email, backupLeft }: { totp: boolean; email: boolean; backupLeft: number }) {
+export function Security({ totp, email, backupLeft, emailOk }: { totp: boolean; email: boolean; backupLeft: number; emailOk: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
@@ -74,9 +74,9 @@ export function Security({ totp, email, backupLeft }: { totp: boolean; email: bo
             <p className="flex items-center gap-2 text-sm font-medium">
               Email code <Badge tone={email ? "ok" : "idle"}>{email ? "On" : "Off"}</Badge>
             </p>
-            <p className="text-sm text-muted">We email a code after you sign in. Best with Google sign-in.</p>
+            <p className="text-sm text-muted">{emailOk ? "We email a code after you sign in. Best with Google sign-in." : "Email codes need a verified domain. Use an authenticator app."}</p>
           </div>
-          <Button type="button" variant={email ? "ghost" : "secondary"} onClick={() => open(email ? "email-off" : "email-on")}>
+          <Button type="button" disabled={!emailOk && !email} variant={email ? "ghost" : "secondary"} onClick={() => open(email ? "email-off" : "email-on")}>
             {email ? "Turn off" : "Set up"}
           </Button>
         </div>

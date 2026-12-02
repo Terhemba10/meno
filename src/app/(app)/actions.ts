@@ -266,7 +266,7 @@ export async function sendTestNotificationAction(): Promise<{ telegram: string; 
   );
   const say = (ch: string) => {
     const r = rows.find((x) => x.channel === ch);
-    return !r ? "not sent" : r.status === "sent" ? "sent ✓" : `${r.status}${r.last_error ? `: ${r.last_error}` : ""}`;
+    return !r ? "not sent" : r.status === "sent" ? "sent ✓" : r.last_error ? `not sent. ${r.last_error}` : "not sent yet";
   };
   revalidatePath("/", "layout");
   return { telegram: say("telegram"), email: say("email") };
@@ -277,8 +277,9 @@ export async function sendSummaryNowAction(): Promise<{ message: string }> {
   const user = await requireUser();
   const r = (await (await import("@/server/dispatch")).sendDailySummaries(await db(), { userId: user.id, force: true }))[0];
   if (!r) return { message: "Nothing to send." };
+  if (r.reason === "blocked") return { message: "Email alerts need a verified domain. Use Telegram." };
   if (r.sent) return { message: `Summary sent with ${r.items} update${r.items === 1 ? "" : "s"}.` };
-  return { message: r.items ? `Couldn't send it (${r.reason}).` : "No routine updates are waiting for a summary yet." };
+  return { message: r.items ? "Couldn't send it just now. Try again in a minute." : "No routine updates are waiting for a summary yet." };
 }
 
 /* ---------------- Self Agent ID (Phase 6) ---------------- */

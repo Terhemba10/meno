@@ -9,6 +9,7 @@ import { SelfBanner } from "@/components/self-banner";
 import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
 import { bestFare, hasSample, listActivity, listBookings, listTrips, x402SpentToday } from "@/server/repo";
+import { overMaxBooking } from "@/server/user-limits";
 import { setupState } from "@/server/setup";
 import { walletBalances } from "@/server/celo";
 import { SETUP_STEPS } from "@/lib/setup-steps";
@@ -23,7 +24,7 @@ export default async function OverviewPage() {
   const [setup, bal] = await Promise.all([setupState(d, user), walletBalances(user.wallet_address)]);
   const trips = await listTrips(d, user.id);
   const bests = await Promise.all(trips.map((t) => bestFare(d, user.id, t.id)));
-  const pending = await listBookings(d, user.id, "approval");
+  const pending = (await listBookings(d, user.id, "approval")).filter((b) => !overMaxBooking(user, b.total_usd));
   const activity = await listActivity(d, user.id, { limit: 5 });
   const spent = await x402SpentToday(d, user.id);
   const sample = await hasSample(d, user.id);

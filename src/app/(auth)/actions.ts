@@ -8,12 +8,13 @@ import { upsertUser, type UserRow } from "@/server/auth/sessions";
 import { endSession } from "@/server/auth/current";
 import { CHALLENGE_COOKIE, finishFirstFactor, finishSecondFactor, safeNext } from "@/server/auth/finish";
 import { checkSecondFactor, closeChallenge, dropEmailCode, newEmailCode, openChallenge } from "@/server/auth/twofa";
-import { codeEmail, sendEmail } from "@/server/email";
+import { codeEmail, emailBlocked, sendEmail } from "@/server/email";
 import { describeAgent } from "@/server/ua";
 
 export type CodeRequestState = { ok: boolean; message?: string; retryInSec?: number; googleHint?: boolean };
 
 export async function requestCodeAction(email: string): Promise<CodeRequestState> {
+  if (emailBlocked(email)) return { ok: false, googleHint: true, message: "Email sign-in isn't open yet. Use Continue with Google." };
   const r = await requestCode((await db()), email);
   if (!r.ok) {
     if (r.reason === "invalid-email") return { ok: false, message: "Enter a valid email address." };

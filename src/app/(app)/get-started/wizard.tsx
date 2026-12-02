@@ -21,6 +21,7 @@ export function Wizard({
   initial,
   state,
   email,
+  emailOk,
   wallet,
   balances,
   tripMax,
@@ -30,6 +31,7 @@ export function Wizard({
   initial?: StepKey;
   state: Record<StepKey, State>;
   email: string;
+  emailOk: boolean;
   wallet: string | null;
   balances: BalancesView;
   tripMax: number | null;
@@ -50,7 +52,7 @@ export function Wizard({
   }
 
   const panels: Record<StepKey, React.ReactNode> = {
-    email: <DoneLine>Email confirmed: {email}. Email alerts go here.</DoneLine>,
+    email: <DoneLine>{emailOk ? <>Email confirmed: {email}. Email alerts go here.</> : <>Signed in as {email}. Your alerts arrive on Telegram.</>}</DoneLine>,
     self: <SelfPanel verified={st("self") === "done"} />,
     vault: <VaultPanel connected={av.connected} accessChosen={av.accessChosen} />,
     card: <CardPanel cardLabel={av.card} limitsConfirmed={av.limitsConfirmed} connected={av.accessChosen} tripMax={tripMax ?? 1200} />,

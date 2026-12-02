@@ -285,4 +285,15 @@ export const SCHEMA: string[] = [
   );
   CREATE INDEX action_approvals_user ON action_approvals(user_id, status)
   `,
+  // v7: every user's own limits (no shared paid-check number)
+  `
+  ALTER TABLE users ADD COLUMN auto_checks_per_day INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN max_booking_usd REAL;
+  CREATE TABLE auto_checks (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day)
+  )
+  `,
 ];

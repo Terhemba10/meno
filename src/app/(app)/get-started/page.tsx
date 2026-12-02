@@ -1,4 +1,5 @@
 import { Wizard } from "./wizard";
+import { emailBlocked } from "@/server/email";
 import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
 import { setupState } from "@/server/setup";
@@ -28,6 +29,7 @@ export default async function GetStartedPage({ searchParams }: { searchParams: P
       initial={initial}
       state={state}
       email={user.email}
+      emailOk={!emailBlocked(user.email)}
       wallet={user.wallet_address}
       balances={balances}
       tripMax={maxTrip.m}

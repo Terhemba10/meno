@@ -213,7 +213,7 @@ describe("agent loop with an LLM (scripted)", () => {
 });
 
 describe("real-run guards (live mode, no network)", () => {
-  it("no real x402 call without an owner-approved allowance; exactly one per allowance", async () => {
+  it("with 0 automatic checks nothing is paid; with 1, exactly one a day", async () => {
     const { db, user } = await setup();
     await createTrip(db, user.id, tripIn());
     let paid = 0;
@@ -223,30 +223,30 @@ describe("real-run guards (live mode, no network)", () => {
     const go2 = () => startRun(db, u, { trigger: "test", mode: "live", llm: null, rates: RATES, av: liveAv });
     await go2();
     expect(paid).toBe(0); // allowance 0 → refused
-    await run(db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:x402:allowance', '1', ?)", [new Date().toISOString()]);
+    await run(db, "UPDATE users SET auto_checks_per_day = 1 WHERE id = ?", [user.id]);
     await go2();
     await go2();
     expect(paid).toBe(1); // exactly one
-    expect((await one<{ value: string }>(db, "SELECT value FROM app_kv WHERE key = 'live:x402:allowance'"))!.value).toBe("0");
+    expect((await one<{ used: number }>(db, "SELECT used FROM auto_checks WHERE user_id = ?", [user.id]))!.used).toBe(1);
   });
 
   it("sends only the fields Buy accepts; a refused unpaid request gives the allowance back", async () => {
     const { db, user } = await setup();
     await createTrip(db, user.id, tripIn());
     await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x' WHERE id = ?", [user.id]);
-    await run(db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:x402:allowance', '1', ?)", [new Date().toISOString()]);
+    await run(db, "UPDATE users SET auto_checks_per_day = 1 WHERE id = ?", [user.id]);
     let sent: unknown = null;
     const liveAv = { ...av(user), mode: "live" as const, payRequest: async (a: { body?: unknown }) => ((sent = a.body), { status: 400, body: { error: "invalid_request" }, amount: 0.023, token: "USDT", txHash: null }) };
     await startRun(db, await fresh(db, user.id), { trigger: "test", mode: "live", llm: null, rates: RATES, av: liveAv });
     expect(Object.keys(sent as object).sort()).toEqual(["date", "destination", "origin"]);
-    expect((await one<{ value: string }>(db, "SELECT value FROM app_kv WHERE key = 'live:x402:allowance'"))!.value).toBe("1");
+    expect((await one<{ used: number }>(db, "SELECT used FROM auto_checks WHERE user_id = ?", [user.id]))!.used).toBe(0);
   });
 
   it("a pending payment: alert to approve, no second payment, collected on the next run", async () => {
     const { db, user } = await setup();
     await createTrip(db, user.id, tripIn());
     await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x' WHERE id = ?", [user.id]);
-    await run(db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:x402:allowance', '1', ?)", [new Date().toISOString()]);
+    await run(db, "UPDATE users SET auto_checks_per_day = 1 WHERE id = ?", [user.id]);
     const TX = "0x" + "ab".repeat(32);
     const body = { data: [{ id: "o1", price: { grandTotal: "1080.00", base: "1000.00", currency: "USD" }, itineraries: [{ segments: [{ departure: { iataCode: "DOH", at: "2027-12-18T23:40:00" }, arrival: { iataCode: "LOS", at: "2027-12-19T05:30:00" }, carrierCode: "QR", number: "1405" }] }] }] };
     let pays = 0;
@@ -275,21 +275,20 @@ describe("real-run guards (live mode, no network)", () => {
     const { db, user } = await setup();
     await createTrip(db, user.id, tripIn());
     await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x' WHERE id = ?", [user.id]);
-    await run(db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:x402:allowance', '1', ?)", [new Date().toISOString()]);
+    await run(db, "UPDATE users SET auto_checks_per_day = 1 WHERE id = ?", [user.id]);
     const liveAv = { ...av(user), mode: "live" as const, payRequest: async () => ({ outcome: "denied" as const, status: 0, body: null, amount: 0, token: "USDT", txHash: null, message: "status=error code=approval_denied" }) };
     await startRun(db, await fresh(db, user.id), { trigger: "test", mode: "live", llm: null, rates: RATES, av: liveAv });
     expect(await one(db, "SELECT id FROM fare_checks")).toBeNull();
     expect(await one(db, "SELECT id FROM activity WHERE kind = 'approval_denied'")).not.toBeNull();
-    expect((await one<{ value: string }>(db, "SELECT value FROM app_kv WHERE key = 'live:x402:allowance'"))!.value).toBe("1");
+    expect((await one<{ used: number }>(db, "SELECT used FROM auto_checks WHERE user_id = ?", [user.id]))!.used).toBe(0);
   });
 
-  it("\"Ask me before each fare check\": nothing paid without a yes, one yes pays once, an unpaid try keeps the yes", async () => {
+  it("0 automatic checks (the default): nothing paid without a yes, one yes pays once, an unpaid try keeps the yes", async () => {
     const { decide, openApprovals } = await import("@/server/approvals");
     const { db, user } = await setup();
     await createTrip(db, user.id, tripIn());
-    await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x', ask_before_check = 1 WHERE id = ?", [user.id]);
-    await run(db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:x402:allowance', '5', ?)", [new Date().toISOString()]);
-    let paid = 0, refuse = true;
+    await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x' WHERE id = ?", [user.id]);
+        let paid = 0, refuse = true;
     const liveAv = { ...av(user), mode: "live" as const, payRequest: async () => (refuse ? { status: 400, body: {}, amount: 0, token: "USDT", txHash: null } : (paid++, { status: 200, body: [], amount: 0.023, token: "USDT", txHash: "0xabc" })) };
     const go2 = async () => startRun(db, await fresh(db, user.id), { trigger: "test", mode: "live", llm: null, rates: RATES, av: liveAv });
     await go2();
@@ -303,14 +302,46 @@ describe("real-run guards (live mode, no network)", () => {
     await go2();
     await go2();
     expect(paid).toBe(1);
-    expect((await one<{ value: string }>(db, "SELECT value FROM app_kv WHERE key = 'live:x402:allowance'"))!.value).toBe("5"); // the owner's separate allowance is untouched
+    expect(await one(db, "SELECT day FROM auto_checks")).toBeNull(); // no automatic check was touched
+  });
+
+  it("scheduled checks follow the same rule: 0 automatic checks means ask, not pay", async () => {
+    const { openApprovals } = await import("@/server/approvals");
+    const { db, user } = await setup();
+    await createTrip(db, user.id, tripIn());
+    await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x' WHERE id = ?", [user.id]);
+    let paid = 0;
+    const liveAv = { ...av(user), mode: "live" as const, payRequest: async () => (paid++, { status: 200, body: [], amount: 0.023, token: "USDT", txHash: "0xabc" }) };
+    await startRun(db, await fresh(db, user.id), { trigger: "cron", mode: "live", llm: null, rates: RATES, av: liveAv });
+    expect(paid).toBe(0);
+    expect(await openApprovals(db, user.id)).toHaveLength(1);
+  });
+
+  it("above the user's max booking price: says so, never asks to book", async () => {
+    const { db, user } = await setup();
+    await createTrip(db, user.id, tripIn());
+    await run(db, "UPDATE users SET max_booking_usd = 50 WHERE id = ?", [user.id]);
+    const u = await fresh(db, user.id);
+    await startRun(db, u, { trigger: "test", mode: "mock", llm: null, rates: RATES, av: av(u), fareOverride: fares(fare({})) });
+    expect(await one(db, "SELECT id FROM bookings")).toBeNull();
+    expect(await one(db, "SELECT id FROM activity WHERE kind = 'approval_needed'")).toBeNull();
+    expect(await one(db, "SELECT id FROM activity WHERE title LIKE '%Above your max booking price'")).not.toBeNull();
+  });
+
+  it("a limit lowered after Meno asked still counts", async () => {
+    const { carryOut } = await import("@/server/agent/carry-out");
+    const { askApproval } = await import("@/server/approvals");
+    const { db, user } = await setup();
+    const a = await askApproval(db, user.id, { kind: "booking", tripId: "t", title: "T", body: "B", payload: { totalUsd: 959 } });
+    await run(db, "UPDATE users SET max_booking_usd = 900 WHERE id = ?", [user.id]);
+    expect(await carryOut(db, { ...a, status: "approved" })).toMatch(/above your max booking price/);
   });
 
   it("live mode with fills off stops before the sign-in (nothing filled, no false alert)", async () => {
     const { db, user } = await setup();
     await createTrip(db, user.id, tripIn());
     await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x' WHERE id = ?", [user.id]);
-    await run(db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:x402:allowance', '1', ?)", [new Date().toISOString()]);
+    await run(db, "UPDATE users SET auto_checks_per_day = 1 WHERE id = ?", [user.id]);
     const body = { data: [{ id: "o1", price: { grandTotal: "1080.00", base: "1000.00", currency: "USD" }, itineraries: [{ segments: [{ departure: { iataCode: "DOH", at: "2027-12-18T23:40:00" }, arrival: { iataCode: "LOS", at: "2027-12-19T05:30:00" }, carrierCode: "QR", number: "1405" }] }] }] };
     let signIns = 0;
     const liveAv = { ...av(user), mode: "live" as const, payRequest: async () => ({ status: 200, body, amount: 0.023, token: "USDT", txHash: "0xabc" }), signIn: async () => (signIns++, { session: "s", ok: true, detail: "" }) };
