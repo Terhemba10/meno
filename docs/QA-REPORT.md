@@ -2,7 +2,7 @@
 
 Checked on 2 December 2026, before the demo video. Live site: https://meno-sand.vercel.app
 
-**No payments, card fills or on-chain transactions were made.** The paid fare-check allowance stayed at 0. The scheduler, card fills and the Booking.com sign-in stayed off.
+**No payments, card fills or on-chain transactions were made.** No paid fare check was allowed during the test. The scheduler, card fills and the Booking.com sign-in stayed off.
 
 ## Pages
 
@@ -29,7 +29,7 @@ Every page was opened in light and dark mode, at 1440 and 390 pixels wide, with 
 
 | Feature | Result | Notes |
 | --- | --- | --- |
-| Code checks | Fixed | 0 lint problems, 0 type errors, 127 tests pass, the build works. |
+| Code checks | Fixed | 0 lint problems, 0 type errors, 127 tests passed on this run, the build works. |
 | Known package security problems | Fixed | 6 before, 0 now. |
 | Secrets in the repo and its history | Pass | None found. `.env.local` is ignored by git. |
 | Private pages and routes | Pass | All refuse visitors who are not signed in. |
@@ -73,3 +73,35 @@ This run finished completely on 2 December 2026, after the fixes above.
 - Accounts without Agent Vault get a practice run, labelled `[MOCK]`.
 - The 19:31 failed sign-in on 2 December still shows an old session ID.
 - The account time zone is Asia/Riyadh. It has the same time as Asia/Qatar.
+
+## Every user's own limits (2 December 2026)
+
+Tested on the live site with a throwaway account (now deleted). Nothing was paid.
+
+| Check | Result |
+| --- | --- |
+| Shared paid-check number | Removed |
+| Automatic paid checks per day | Each user's own. Starts at 0. 50 refused, 2 saved. The owner's number did not change. |
+| 0 automatic checks | Meno asks and pays nothing, also in scheduled checks (automatic tests) |
+| Daily number with 10 checks at the same moment | Never exceeded (automatic test) |
+| Max booking price | Each user's own. -5 refused, 900 saved. |
+| Fare above the max | Meno says so and asks for nothing. Also when the max is lowered after Meno asked (automatic test). |
+| Sign-in page | Google only. The owner can still use an email code at `/sign-in?with=email`. |
+| Another person asks for an email code | Refused. No code is made or sent. |
+| Notifications settings | "Email alerts need a verified domain – use Telegram." No email switches. |
+| Email alerts for another user | Marked "not sent" with the reason. Never shown as sent. |
+| The owner's email settings | Unchanged |
+| Sign-in, card-fill and scheduler switches | Still for everyone, owner only, all off |
+| Automatic tests | 137 pass |
+
+Not tested: a second real person connecting their own Agent Vault, and a real paid check under the new rules.
+
+### What a judge sees
+
+1. **Sign-in:** one button, Continue with Google.
+2. **Overview and Get started:** their own empty account. They can't see the owner's trips or wallet.
+3. **Without Agent Vault:** they create a trip and run a practice check. It is marked `[MOCK]` and pays nothing.
+4. **With their own Agent Vault:** Meno asks before every real check. Approve pays 0.023 USD₮ from their own wallet.
+5. **Settings:** their own automatic checks (0), max booking price and daily cap.
+6. **Alerts:** on Telegram, once they connect it. No email.
+7. **Booking.com sign-in and card payments:** switched off. The sign-in button is grey and says why.
