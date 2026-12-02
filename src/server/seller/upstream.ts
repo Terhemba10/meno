@@ -36,9 +36,13 @@ export function ownerUpstream(db: DB): Ports["upstream"] {
     try {
       out = await liveSearch(av, handle, { origin: q.from, destination: q.to, date: q.date, adults: 1, cabin: "Economy", originTz: from.tz }, newId("sell_"), { budgetMs: 20_000 });
     } catch (e) {
+      // only the short code, never the full answer
+      const m = String((e as Error).message ?? "");
+      console.error("[seller] upstream refused:", /code=([\w-]+)/.exec(m)?.[1] ?? "", /answered \d+/.exec(m)?.[0] ?? "", /http=\d+/.exec(m)?.[0] ?? "", (e as { unpaid?: boolean }).unpaid ? "unpaid" : (e as Error).name);
       if ((e as { unpaid?: boolean }).unpaid) return null;
       throw e;
     }
+    if (out.kind !== "fares") console.error("[seller] upstream:", out.kind, out.pending?.reason ?? "");
     if (out.kind === "denied" || out.kind === "expired") return null;
     if (out.kind !== "fares") throw new Error("not finished"); // may still be paid: the reserved place stays used
     const p = out.result.paid;
