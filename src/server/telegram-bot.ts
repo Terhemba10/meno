@@ -100,7 +100,7 @@ export async function handleUpdate(db: DB, u: Update, send: (chatId: string, htm
       "SELECT (SELECT COUNT(*) FROM trips WHERE user_id = ? AND sample = 0 AND status != 'paused') AS trips, (SELECT COUNT(*) FROM bookings WHERE user_id = ? AND status = 'approval') AS waiting",
       [owner.id, owner.id],
     );
-    await send(chatId, `${owner.paused ? "⏸ Paused" : "👀 Watching"} · ${n?.trips ?? 0} trip(s) · ${n?.waiting ?? 0} waiting for your approval.`);
+    await send(chatId, `${owner.paused ? "⏸ Paused" : "👀 Watching"} · ${n?.trips ?? 0} ${n?.trips === 1 ? "trip" : "trips"} · ${n?.waiting ?? 0} waiting for your approval.`);
     return "status";
   }
   await send(chatId, "Commands: /status, /pause, /resume. Alerts arrive here automatically.");

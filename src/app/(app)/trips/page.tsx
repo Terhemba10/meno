@@ -103,7 +103,7 @@ export default async function TripsPage() {
                   <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
                     <TripActions id={t.id} paused={t.status === "paused"} />
                     <span className="flex-1" />
-                    <Link href="/fare-watch" className="self-center text-sm font-medium text-accent hover:underline">
+                    <Link href="/fare-watch" className="inline-flex min-h-9 items-center self-center text-sm font-medium text-accent hover:underline">
                       Price history
                     </Link>
                   </div>

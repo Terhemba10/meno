@@ -14,7 +14,7 @@ async function balanceOf(rpc: string, token: string, owner: string): Promise<num
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to: token, data }, "latest"] }),
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(3000),
     cache: "no-store",
   });
   const j = (await res.json()) as { result?: string; error?: unknown };
