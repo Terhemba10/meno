@@ -4,6 +4,7 @@ import { Card, CardHeader, EmptyState, LinkButton, Meter, Stat, StatusBadge, Tru
 import { OnboardingChecklist } from "@/components/onboarding-checklist";
 import { ActivityList } from "@/components/activity-list";
 import { SampleToggle } from "@/components/sample-toggle";
+import { TravelHeader } from "@/components/travel-header";
 import { SelfBanner } from "@/components/self-banner";
 import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
@@ -35,6 +36,11 @@ export default async function OverviewPage() {
         <TrustBadge />
         <SampleToggle has={sample} />
       </div>
+
+      <TravelHeader
+        name={user.name?.split(" ")[0] ?? null}
+        line={pending.length ? "A booking is waiting for your approval." : trips.length ? "Meno is watching your fares. You'll hear from us when one fits." : "Tell Meno where and when. It watches the fares for you."}
+      />
 
       {!user.self_verified && <SelfBanner />}
 
