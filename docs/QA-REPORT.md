@@ -14,10 +14,10 @@ Every page was opened in light and dark mode, at 1440 and 390 pixels wide, with 
 | Overview | Fixed | Links are easier to tap. "Coming soon" text removed. |
 | Trips, New trip | Fixed | Impossible or past dates are refused. "Price history" is easier to tap. |
 | Fare watch | Pass | |
-| Bookings | Needs Terhemba | One old practice booking is still saved. |
+| Bookings | Pass | The old practice booking was deleted. |
 | Approvals | Pass | |
 | Activity: Timeline | Fixed | Celoscan links are easier to tap. No `[MOCK]` entries. |
-| Activity: Notifications | Needs Terhemba | 8 old `[MOCK]` alerts are still there. |
+| Activity: Notifications | Fixed | Text was cut off on phones. The 8 old `[MOCK]` alerts were deleted. |
 | My ID (Self) | Pass | The page works. A real Self scan was not tested. |
 | Spending rules | Fixed | The page title was cut off on phones. |
 | Wallet | Fixed | It waits at most 3 seconds for the balance. |
@@ -45,8 +45,26 @@ Every page was opened in light and dark mode, at 1440 and 390 pixels wide, with 
 | Speed | Fixed | The site now runs next to its database. Pages answer in about 0.3 s and finish in under 1 s. The first visit after a quiet time takes 2 to 3 s or more. |
 | Links | Pass | App, README and registration links open. Unsplash blocks automatic checks but opens in a browser. Celoscan links were only checked for an answer. |
 | Telegram bot | Pass | A linked chat gets help. A stranger gets no answer, on purpose. |
-| Test alert | Needs Terhemba | One Telegram message and one email were sent. |
+| Test alert | Needs Terhemba | One Telegram message and one email were sent. Decline was pressed in Telegram. The email buttons still need a press. |
 | Text | Fixed | Most text was read and corrected. Not every sentence was checked one by one. |
+
+## Full live test, second run
+
+This run finished completely on 2 December 2026, after the fixes above.
+
+| Check | Result |
+| --- | --- |
+| Page visits | 128: 19 different pages, light and dark, computer and phone sizes |
+| Problems found | 1: cut-off text in Notifications on phones. Fixed and checked again. |
+| Console errors, failed requests, pages too wide | 0 |
+| `[MOCK]`, "undefined", "NaN" or "coming soon" on screen | 0 |
+| Links that don't open | 0 of 49 |
+| Page speed | Half of the pages loaded in under 1.3 s. 13 of 128 took over 3 s, measured on the owner's computer. |
+| Another user's trip | Hidden |
+| Another user's wallet | Hidden |
+| A daily cap of 99 | Refused. 0.10 was saved for that user only. |
+| Sign-out and expired sign-in | Both lead to the sign-in page |
+| "Meno was updated" message | Shown |
 
 ## Known limits
 

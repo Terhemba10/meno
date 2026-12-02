@@ -69,9 +69,9 @@ export function ActivityView({ items, notes, initialTab, timeZone }: { items: It
             <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
               {notes.map((n) => (
                 <li key={n.id} className="flex flex-wrap items-center gap-3 p-4">
-                  {n.channel === "telegram" ? <Send aria-hidden className="size-4 text-muted" /> : <Mail aria-hidden className="size-4 text-muted" />}
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{n.title}</p>
+                  {n.channel === "telegram" ? <Send aria-hidden className="size-4 shrink-0 text-muted" /> : <Mail aria-hidden className="size-4 shrink-0 text-muted" />}
+                  <div className="min-w-[70%] flex-1 sm:min-w-0">
+                    <p className="text-sm font-medium [overflow-wrap:anywhere]">{n.title}</p>
                     <p className="text-sm text-muted">
                       {n.channel === "telegram" ? "Telegram" : "Email"} · {dateTime(n.created_at, timeZone)}
                     </p>
