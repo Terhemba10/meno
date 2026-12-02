@@ -17,7 +17,7 @@ export default function TermsPage() {
 
       <H2>You approve every payment</H2>
       <UL>
-        <li>Meno never pays for a flight by itself. It prepares a booking and asks you to approve it.</li>
+        <li>Meno never pays for a flight by itself. It asks you first, and you book and pay on the site yourself.</li>
         <li>Your approval happens in <strong>Agent Vault</strong>, which holds your card. Approving there is the payment; if you deny it, nothing is booked.</li>
         <li>Agent Vault&apos;s spending limits apply on top of everything Meno does. You set them, and you can change them at any time.</li>
         <li>You&apos;re responsible for checking the booking details (names, dates, times, price) before you approve.</li>

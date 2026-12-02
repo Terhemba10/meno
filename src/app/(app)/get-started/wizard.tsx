@@ -7,7 +7,7 @@ import { CheckCircle2, ChevronLeft, ChevronRight, Circle, CircleDashed, External
 import { Button, Card, Meter, TrustBadge } from "@/components/ui";
 import { DoneLine, Steps, TelegramPanel } from "@/components/setup/panels";
 import { SelfPanel } from "@/components/setup/self-panel";
-import { CardPanel, LoginPanel, VaultPanel } from "@/components/setup/av-panels";
+import { CardPanel, VaultPanel } from "@/components/setup/av-panels";
 import { WalletFunding, type BalancesView } from "@/components/setup/wallet-card";
 import { WalletAddressForm } from "@/components/setup/wallet-address-form";
 import { TripForm } from "../trips/new/trip-form";
@@ -56,7 +56,6 @@ export function Wizard({
     self: <SelfPanel verified={st("self") === "done"} />,
     vault: <VaultPanel connected={av.connected} accessChosen={av.accessChosen} />,
     card: <CardPanel cardLabel={av.card} limitsConfirmed={av.limitsConfirmed} connected={av.accessChosen} tripMax={tripMax ?? 1200} />,
-    login: <LoginPanel loginLabel={av.login} connected={av.accessChosen} />,
     telegram: <TelegramPanel done={st("telegram") === "done"} />,
     wallet: wallet ? (
       <div className="space-y-4">

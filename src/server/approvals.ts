@@ -5,7 +5,7 @@ import { activityStmt } from "./repo";
 import { noticeStmts } from "./notify";
 
 /**
- * Approve / Decline for ONE action (a paid fare check, a Booking.com sign-in, or one "Book this" checkout).
+ * Approve / Decline for ONE action (a paid fare check, or one "Book this" deal).
  * Works from Telegram (only the linked chat), from email (signed links, 30 minutes, one use) and in the app.
  * An approval is used up by the one run it was given for. Agent Vault's own approvals (new seller, card,
  * security code) can't be given here: those always happen in Agent Vault.

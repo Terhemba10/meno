@@ -9,7 +9,7 @@ export default function PrivacyPage() {
       <H1>Privacy policy</H1>
       <Updated />
       <P>
-        Meno is a flight-fare assistant built for a hackathon. It watches fares for trips you set, prepares a booking when it finds the cheapest fare in your budget,
+        Meno is a flight-fare assistant built for a hackathon. It watches fares for trips you set, asks you when it finds the cheapest fare in your budget,
         and asks you to approve the payment. This page explains, in plain English, what we keep and what we don&apos;t.
       </P>
 
@@ -50,7 +50,7 @@ export default function PrivacyPage() {
 
       <H2>Payments are held by Agent Vault</H2>
       <P>
-        Your card and booking-site logins are saved with <strong>Agent Vault</strong>, not with Meno. When Meno prepares a booking it only sees placeholder tokens,
+        Your card is saved with <strong>Agent Vault</strong>, not with Meno. Meno only sees placeholder tokens,
         never the real details. Every payment waits for your approval in Agent Vault. Small fare-check fees are paid from your Agent Vault wallet on the Celo
         blockchain; those payments are public on the blockchain, like any Celo transaction.
       </P>

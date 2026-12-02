@@ -54,7 +54,7 @@ describe("agent loop (fixed steps, recorded Agent Vault)", () => {
     expect(notes.every((n) => n.priority === "important")).toBe(true);
     expect((await one<{ status: string }>(db, "SELECT status FROM trips WHERE id = ?", [t.id]))!.status).toBe("approval");
     const kinds = (await all<{ kind: string }>(db, "SELECT kind FROM activity WHERE user_id = ? ORDER BY at", [user.id])).map((a) => a.kind);
-    expect(kinds).toEqual(expect.arrayContaining(["x402_payment", "cheapest_found", "av_signin", "approval_needed"]));
+    expect(kinds).toEqual(expect.arrayContaining(["x402_payment", "cheapest_found", "approval_needed"]));
   });
 
   it("case 2: over max → not booked, logged over budget", async () => {
@@ -177,7 +177,7 @@ describe("agent loop with an LLM (scripted)", () => {
       [{ name: "check_fares", args: { trip_id: t.id } }], // a confused model trying to pay twice
       [{ name: "pick_cheapest", args: { trip_id: t.id } }],
       [{ name: "verify_identity", args: { trip_id: t.id } }],
-      [{ name: "sign_in_and_prepare_booking", args: { trip_id: t.id } }],
+      [{ name: "prepare_booking", args: { trip_id: t.id } }],
       "Prepared DOH→LOS; waiting for the user's approval.",
     ]);
     const r = await startRun(db, user, { trigger: "test", mode: "mock", llm, rates: RATES, av: av(user), fareOverride: fares(fare({})) });
@@ -191,14 +191,14 @@ describe("agent loop with an LLM (scripted)", () => {
     const { db, user } = await setup();
     const t = await createTrip(db, user.id, tripIn());
     const llm = scriptedLlm([
-      [{ name: "sign_in_and_prepare_booking", args: { trip_id: t.id } }],
+      [{ name: "prepare_booking", args: { trip_id: t.id } }],
       [{ name: "check_fares", args: { trip_id: t.id } }],
       [{ name: "pick_cheapest", args: { trip_id: t.id } }],
-      [{ name: "sign_in_and_prepare_booking", args: { trip_id: t.id } }],
+      [{ name: "prepare_booking", args: { trip_id: t.id } }],
       "done",
     ]);
     const r = await startRun(db, user, { trigger: "test", mode: "mock", llm, rates: RATES, av: av(user), fareOverride: fares(fare({ base: 5000 })) });
-    expect(r.steps.filter((s) => s.tool === "sign_in_and_prepare_booking").every((s) => !s.ok)).toBe(true);
+    expect(r.steps.filter((s) => s.tool === "prepare_booking").every((s) => !s.ok)).toBe(true);
     expect(await all(db, "SELECT id FROM bookings")).toHaveLength(0);
   });
 
@@ -328,26 +328,25 @@ describe("real-run guards (live mode, no network)", () => {
     expect(await one(db, "SELECT id FROM activity WHERE title LIKE '%Above your max booking price'")).not.toBeNull();
   });
 
-  it("a limit lowered after Meno asked still counts", async () => {
+  it("an old sign-in question can no longer do anything", async () => {
     const { carryOut } = await import("@/server/agent/carry-out");
     const { askApproval } = await import("@/server/approvals");
     const { db, user } = await setup();
     const a = await askApproval(db, user.id, { kind: "booking", tripId: "t", title: "T", body: "B", payload: { totalUsd: 959 } });
     await run(db, "UPDATE users SET max_booking_usd = 900 WHERE id = ?", [user.id]);
-    expect(await carryOut(db, { ...a, status: "approved" })).toMatch(/above your max booking price/);
+    expect(await carryOut(db, { ...a, status: "approved" })).toMatch(/no longer books/);
   });
 
-  it("live mode with fills off stops before the sign-in (nothing filled, no false alert)", async () => {
+  it("live mode only asks: the owner books it themselves", async () => {
     const { db, user } = await setup();
     await createTrip(db, user.id, tripIn());
     await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x' WHERE id = ?", [user.id]);
     await run(db, "UPDATE users SET auto_checks_per_day = 1 WHERE id = ?", [user.id]);
     const body = { data: [{ id: "o1", price: { grandTotal: "1080.00", base: "1000.00", currency: "USD" }, itineraries: [{ segments: [{ departure: { iataCode: "DOH", at: "2027-12-18T23:40:00" }, arrival: { iataCode: "LOS", at: "2027-12-19T05:30:00" }, carrierCode: "QR", number: "1405" }] }] }] };
-    let signIns = 0;
-    const liveAv = { ...av(user), mode: "live" as const, payRequest: async () => ({ status: 200, body, amount: 0.023, token: "USDT", txHash: "0xabc" }), signIn: async () => (signIns++, { session: "s", ok: true, detail: "" }) };
+    const liveAv = { ...av(user), mode: "live" as const, payRequest: async () => ({ status: 200, body, amount: 0.023, token: "USDT", txHash: "0xabc" }) };
     await startRun(db, await fresh(db, user.id), { trigger: "test", mode: "live", llm: null, rates: RATES, av: liveAv });
-    expect(signIns).toBe(0);
-    expect(await one(db, "SELECT id FROM activity WHERE title = 'Booking step waits for your go'")).not.toBeNull();
+    expect(await one(db, "SELECT id FROM activity WHERE kind = 'approval_needed' AND title LIKE 'Book %'")).not.toBeNull();
+    expect(await one(db, "SELECT id FROM checkouts WHERE stage = 'asked'")).not.toBeNull();
     expect(await one(db, "SELECT id FROM activity WHERE kind = 'error_signin_failed'")).toBeNull();
     const fc = (await one<{ tx_hash: string; mock: number; x402_amount: number }>(db, "SELECT tx_hash, mock, x402_amount FROM fare_checks"))!;
     expect(fc).toMatchObject({ tx_hash: "0xabc", mock: 0, x402_amount: 0.023 });

@@ -65,7 +65,7 @@ export async function seedSample(db: DB, userId: string) {
   const booking = (tripId: string, fareId: string | null, route: string, al: string, fl: string, dep: string, tz: string, total: number, status: string, reason: string, prepMins: number, deadlineMins: number | null) =>
     s.push({
       sql: `INSERT INTO bookings (id, user_id, trip_id, fare_id, route, airline, flight, depart, tz, total_usd, status, site, card_label, reason, prepared_at, approval_deadline, updated_at, sample)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'booking.com', 'AV-CARD-1', ?, ?, ?, ?, 1)`,
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'practice site', 'AV-CARD-1', ?, ?, ?, ?, 1)`,
       args: [newId("b_"), userId, tripId, fareId, route, al, fl, dep, tz, total, status, reason, iso(prepMins), deadlineMins === null ? null : iso(deadlineMins), iso(prepMins)],
     });
   booking(t1, fareIds[0], "DOH → LOS", "Qatar Airways", "QR1405", day(20, "20:40"), "Asia/Qatar", 1080, "approval", "Waiting for you to confirm payment in Agent Vault (enter CVV)", -11, 19);
@@ -77,7 +77,6 @@ export async function seedSample(db: DB, userId: string) {
   act(-140, { kind: "fare_check_done", title: "Fare check done · LHR → ACC", detail: "Cheapest $742, over your max ($720). Not booked: over budget.", tone: "idle", tripId: t3 });
   act(-90, { kind: "blocked_by_limit", title: "Blocked: over your limit", detail: "ABV → DXB · $640 is over your Agent Vault limit ($40 per transaction). Nothing was paid.", tone: "bad", tripId: t2 });
   act(-12, { kind: "cheapest_found", title: "Cheapest valid fare found", detail: "$1,080 total (incl. bags & fees) · 2 of 4 fares broke a rule", tone: "watch", tripId: t1 });
-  act(-11, { kind: "av_signin", title: "Signed in to Booking.com through Agent Vault", detail: "Login “booking” · Meno saw placeholder tokens only", tone: "watch", tripId: t1 });
   act(-11, { kind: "approval_needed", title: "Approval needed", detail: "DOH → LOS · Qatar Airways QR1405 · $1,080. Confirm payment in Agent Vault (enter CVV).", tone: "wait", tripId: t1 });
 
   const note = (ch: string, pr: string, title: string, status: string, mins: number) =>

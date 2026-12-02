@@ -81,7 +81,7 @@ export default async function FareWatchPage() {
                     {fares.map((f) => {
                       const pick = f === cheapestValid;
                       // some sources (Buy's flight search) list one price and give no layover times: say so, don't show 0
-                      const meta = (() => { try { return JSON.parse(f.raw ?? "{}") as { id?: string; layovers?: unknown[]; bagsKnown?: boolean; seatsKnown?: boolean; warnings?: string[] }; } catch { return {}; } })();
+                      const meta = (() => { try { return JSON.parse(f.raw ?? "{}") as { id?: string; layovers?: unknown[]; bagsKnown?: boolean; seatsKnown?: boolean; warnings?: string[]; departLocal?: string; bookingUrl?: string | null }; } catch { return {}; } })();
                       const unknown = feeNote({ bagsKnown: meta.bagsKnown ?? !String(meta.id ?? "").startsWith("buy_"), seatsKnown: meta.seatsKnown ?? !String(meta.id ?? "").startsWith("buy_") });
                       const layoverKnown = (meta.layovers?.length ?? 0) > 0 || f.layover_mins > 0;
                       return (
@@ -103,7 +103,7 @@ export default async function FareWatchPage() {
                             {f.valid ? (
                               <span className={`inline-flex items-center gap-1 ${pick ? "" : "text-ok-fg"}`}>
                                 <CheckCircle2 aria-hidden className="size-4" /> {pick ? "Cheapest valid" : "Valid"}
-                                {pick && <Link className="ml-2 inline-flex min-h-11 items-center font-semibold underline" href={`/bookings?book=${encodeURIComponent(`${f.flight} ${t.from_code} → ${t.to_code}`)}&usd=${f.total_usd}`}>Book this</Link>}
+                                {pick && <Link className="ml-2 inline-flex min-h-11 items-center font-semibold underline" href={`/bookings?book=${encodeURIComponent(`${f.flight} ${t.from_code} → ${t.to_code}`)}&usd=${f.total_usd}&from=${t.from_code}&to=${t.to_code}&day=${(meta.departLocal ?? f.depart).slice(0, 10)}${meta.bookingUrl ? `&link=${encodeURIComponent(meta.bookingUrl)}` : ""}`}>Book this</Link>}
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-bad-fg">

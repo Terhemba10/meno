@@ -5,7 +5,7 @@ import { ApprovalTimer } from "@/components/approval-timer";
 import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
 import { listBookings, type BookingRow } from "@/server/repo";
-import { checkoutAllowed, listCheckouts } from "@/server/agent/checkout";
+import { flightSearchLink, listCheckouts, safeLink } from "@/server/agent/checkout";
 import { BookThis } from "./book-this";
 import { dateTime, money } from "@/lib/format";
 
@@ -58,12 +58,12 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   const d = await db();
   const all = await listBookings(d, user.id);
   const sp = await searchParams;
-  const pre = typeof sp.book === "string" && typeof sp.usd === "string" ? { kind: "flight", url: "", title: sp.book.slice(0, 80), usd: sp.usd } : undefined;
+  const pre = typeof sp.book === "string" && typeof sp.usd === "string" ? { kind: "flight", url: safeLink(typeof sp.link === "string" ? sp.link : "") ?? (/^[A-Z]{3}$/.test(String(sp.from)) && /^[A-Z]{3}$/.test(String(sp.to)) && /^\d{4}-\d{2}-\d{2}$/.test(String(sp.day)) ? flightSearchLink(String(sp.from), String(sp.to), String(sp.day)) : ""), title: sp.book.slice(0, 80), usd: sp.usd } : undefined;
   const firstWithItems = TABS.find((t) => all.some((b) => b.status === t.key))?.key ?? "approval";
   return (
     <div>
-      <PageIntro>Every booking Meno prepared and what happened to it. Only your approval in Agent Vault pays.</PageIntro>
-      <BookThis enabled={checkoutAllowed() && !!user.av_access_token_enc} max={user.max_booking_usd ?? null} start={pre} rows={(await listCheckouts(d, user.id)).map((c) => ({ id: c.id, kind: c.kind, title: c.title, usd: c.expected_usd, stage: c.stage, detail: c.detail, reference: c.reference }))} />
+      <PageIntro>Meno finds the deal and asks you. You book and pay on the site yourself.</PageIntro>
+      <BookThis max={user.max_booking_usd ?? null} start={pre} rows={(await listCheckouts(d, user.id)).map((c) => ({ id: c.id, kind: c.kind, title: c.title, usd: c.expected_usd, stage: c.stage, url: c.url, detail: c.detail, reference: c.reference }))} />
       <Tabs
         label="Booking status"
         initial={all.some((b) => b.status === "approval") ? "approval" : firstWithItems}

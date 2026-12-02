@@ -132,3 +132,15 @@ Nothing was paid, filled or booked. All switches stayed off.
 | Book this stops itself | Higher total, total not on the page, zero or two final buttons, limit refusal, decline, lowered max |
 
 Not tested: a real sale, a real Self proof at the seller, and a real booking. The flight form is the least certain: every airline site is different. If Meno isn't sure, it stops and presses nothing.
+
+## Booking.com automation removed (3 December 2026)
+
+Booking.com's terms (A15.2) forbid automated assistants. The sections above about Booking.com sign-in and the automatic "Book this" describe code that no longer exists.
+
+| Check | Result |
+| --- | --- |
+| Agent Vault actions Meno can use | Only four: list placeholders, pay x402, check a payment, close a session (automatic test) |
+| Booking.com addresses and browser actions in the code | None (automatic test) |
+| Book this | Asks first, gives the link after a yes, and the user books (automatic tests) |
+| Automatic tests | 174 pass. Fewer than before, because the removed code's tests went too. |
+| Buy flight search | Switched off by Buy ("disabledForReview"). Real fare checks can't run until it returns. |

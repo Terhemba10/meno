@@ -71,7 +71,7 @@ export function VaultPanel({ connected, accessChosen }: { connected: boolean; ac
       <Steps
         items={[
           "Click Connect. The Agent Vault sign-in page opens in a small window. Sign in there (Meno never sees your password).",
-          <>Agent Vault then shows what Meno may use: turn on your card, your Booking.com login and <strong>Pay from the agent wallet</strong>, and save.</>,
+          <>Agent Vault then shows what Meno may use: turn on your card and <strong>Pay from the agent wallet</strong>, and save.</>,
           "Close the window. This step turns ✓ by itself.",
         ]}
       />
@@ -89,7 +89,7 @@ export function VaultPanel({ connected, accessChosen }: { connected: boolean; ac
           {(s?.connected ?? connected) && !chosen && (
             <div className="space-y-2 rounded-lg bg-wait-bg p-3 text-sm text-wait-fg">
               <p>
-                Signed in ✓. One more step in Agent Vault: choose what Meno may use. Turn on your card, your Booking.com login and <strong>Pay from the agent wallet</strong>,
+                Signed in ✓. One more step in Agent Vault: choose what Meno may use. Turn on your card and <strong>Pay from the agent wallet</strong>,
                 then save and close that window.
               </p>
               <Button type="button" variant="secondary" disabled={!s?.accessUrl} onClick={() => s?.accessUrl && popup(s.accessUrl)}>
@@ -169,30 +169,6 @@ export function CardPanel({ cardLabel, limitsConfirmed, connected, tripMax = 120
           {saving ? "Saving…" : "Save"}
         </Button>
       </div>
-    </div>
-  );
-}
-
-/* ---------- 5. Booking-site login ---------- */
-export function LoginPanel({ loginLabel, connected }: { loginLabel: string | null; connected: boolean }) {
-  const [opened, setOpened] = useState(false);
-  const { s, check, checking } = useAvStatus(opened && !loginLabel);
-  const login = s?.login ?? loginLabel;
-  if (login) return <DoneLine>Booking.com login saved in Agent Vault (label “{login}”). Meno sees placeholders only.</DoneLine>;
-  return (
-    <div className="space-y-4">
-      {!connected && <p className="text-sm text-wait-fg">Connect Agent Vault first (step 3), so Meno can see the login.</p>}
-      <Steps
-        items={[
-          <>In Agent Vault, open <strong>Vault → Logins</strong> and click <strong>Add login</strong>.</>,
-          <>Website: <span className="font-mono">booking.com</span>. Enter your Booking.com email and password there, never in Meno.</>,
-          "Come back here. Meno checks for the login by itself.",
-        ]}
-      />
-      <Button type="button" onClick={() => (popup(AGENT_VAULT_DASHBOARD), setOpened(true))}>
-        Open Agent Vault Logins <ExternalLink aria-hidden className="size-4" />
-      </Button>
-      {opened && <Checking checking={checking} onCheck={check} text="Looking for a Booking.com login…" />}
     </div>
   );
 }

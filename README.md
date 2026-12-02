@@ -1,6 +1,6 @@
 # Meno
 
-**Meno remembers to book your flight.** It watches fares for any route, picks the cheapest one inside your budget, prepares the booking through **Agent Vault**, and alerts you on Telegram and email to approve payment, without ever seeing your card or password. You do one thing: tap **Approve**.
+**Meno remembers to book your flight.** It watches fares for any route, picks the cheapest one inside your budget, and asks you on Telegram and email. You tap **Approve**, then book on the site yourself. It pays for fare data from your own **Agent Vault** wallet and never sees your card or password.
 
 Built for Celo's *Agents Open for Business* hackathon (Self Labs tracks: **Agent Vault** and **Self Agent ID**).
 
@@ -25,8 +25,8 @@ Built for Celo's *Agents Open for Business* hackathon (Self Labs tracks: **Agent
 | x402 payment 1 | [`0xe0ba…0e1c`](https://celoscan.io/tx/0xe0ba869ef59f468d15cd3f9e192899195c8cb0a9bfa23e972abf364225fa0e1c) |
 | x402 payment 2 | [`0x351e…b226`](https://celoscan.io/tx/0x351ead301fac05b5a7da74d732f1af1814005e1a38adf87216b2b3555c55b226) |
 | x402 payment 3 | [`0x8b58…11fa`](https://celoscan.io/tx/0x8b5804556455b68fa2e53c723319b959045869a57f8fd0b1abfc9849f55911fa) |
-| Agent Vault sign-in log | Two real Booking.com sign-ins from Meno's button, 2 Dec 2026, 19:29 and 20:27 (Riyadh). Shown in Meno's Activity and in the demo. |
-| $40 limit block | Agent Vault refused a $77 hotel with `limit_reached`. Shown in the demo. |
+| Agent Vault sign-in log | Two real test sign-ins, 2 Dec 2026, 19:29 and 20:27 (Riyadh). Test — Booking.com automation since disabled (terms A15.2). |
+| $40 limit block | Agent Vault refused a $77 hotel with `limit_reached`. Test — Booking.com automation since disabled (terms A15.2). |
 | Second-user test | [QA report](docs/QA-REPORT.md): another person signed in and connected their own Agent Vault. No payment. |
 | x402 seller endpoint | [`POST /api/x402/fare-check`](https://meno-sand.vercel.app/agents). No sale yet. |
 | Self Agent ID changes the product | [`src/server/seller/seller.ts`](src/server/seller/seller.ts): free checks per person, or refused. Tests: [`tests/seller.test.ts`](tests/seller.test.ts) |
@@ -47,9 +47,15 @@ Rules and examples: [/agents](https://meno-sand.vercel.app/agents).
 - The total is fare + bags + seats when the source lists them. If not, Meno says "fees unknown".
 - Payments open once the owner adds an `X402_API_KEY`.
 
-## Book this (built, switched off)
+## Book this (you book it yourself)
 
-Meno asks first, then Agent Vault fills the saved details and card. The user types the security code in Agent Vault. Meno never goes above the user's max booking price, and presses the final button once at most. Tested with a pretend browser only: no real booking has been made.
+Meno finds the deal, checks your max booking price and asks Approve or Decline. After a yes, it gives you the link. You book and pay on the site yourself.
+
+## Honest note about Booking.com
+
+On 2 December 2026 we tested Booking.com sign-in and one hotel page through Agent Vault. We had not read Booking.com's terms first. [Section A15.2](https://www.booking.com/content/terms.html) forbids automated assistants without written permission, for sign-in, search and booking.
+
+On 3 December 2026 we removed all of it. Meno can no longer open, read or fill in any website. The old log entries are kept and marked "test — Booking.com automation since disabled (terms A15.2)". No booking was made with it.
 
 ## How judges can test Self Agent ID
 1. Open **https://meno-sand.vercel.app** and sign up with **Continue with Google**.

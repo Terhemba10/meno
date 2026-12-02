@@ -10,8 +10,6 @@ import { MockAnswer } from "./mock-answer";
 import { AskCards } from "./ask-cards";
 import { overMaxBooking } from "@/server/user-limits";
 import { openApprovals } from "@/server/approvals";
-import { BookingSignIn } from "./booking-signin";
-import { signInAllowed, signInView } from "@/server/agent/signin";
 import { LiveRefresh } from "@/components/live-refresh";
 
 export const metadata = { title: "Approvals" };
@@ -22,15 +20,13 @@ export default async function ApprovalsPage() {
   const user = await requireUser();
   const d = await db();
   const pending = (await listBookings(d, user.id, "approval")).filter((b) => !overMaxBooking(user, b.total_usd));
-  const signIn = await signInView(d, user.id);
   const asks = (await openApprovals(d, user.id)).filter((a) => a.kind !== "booking" || !a.payload || !overMaxBooking(user, (JSON.parse(a.payload) as { totalUsd: number }).totalUsd));
   return (
     <div>
       <LiveRefresh />
-      <PageIntro>Meno prepared these up to the payment step. Approving in Agent Vault is the payment. Meno never sees your card.</PageIntro>
+      <PageIntro>Meno asks before it does anything. Booking.com sign-in was removed, because its terms forbid automated assistants. You book and pay yourself.</PageIntro>
 
       <AskCards items={asks.map((a) => ({ id: a.id, title: a.title, body: a.body, expires: timeOnly(a.expires_at, user.timezone) }))} />
-      <BookingSignIn initial={signIn} enabled={signInAllowed() && !!user.av_access_token_enc} />
 
       {pending.length === 0 && asks.length > 0 ? null : pending.length === 0 ? (
         <EmptyState icon={CheckCircle2} title="Nothing to approve" body="When Meno finds a fare that fits, it appears here and on Telegram right away." />

@@ -17,7 +17,7 @@ export default async function GetStartedPage({ searchParams }: { searchParams: P
   const d = (await db());
   // connected but card/login not seen yet: ask Agent Vault again (read-only) so steps 4 and 5 can turn ✓
   let user2 = user;
-  if (user.av_access_token_enc && (!user.av_connected || !user.av_card_label || !user.av_login_label)) {
+  if (user.av_access_token_enc && (!user.av_connected || !user.av_card_label)) {
     await detect(d, user).catch(() => null);
     user2 = (await getUser(d, user.id)) ?? user;
   }

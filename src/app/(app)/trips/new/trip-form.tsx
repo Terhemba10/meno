@@ -202,7 +202,7 @@ export function TripForm({ tripId = null, initial = {}, compact = false, redirec
         <ul className="mt-4 space-y-1 text-sm text-muted">
           <li className="flex gap-2"><Info aria-hidden className="mt-0.5 size-4 shrink-0" /> Above your max: ignored and logged as “over budget”.</li>
           <li className="flex gap-2"><Info aria-hidden className="mt-0.5 size-4 shrink-0" /> At or below your great-deal price: flagged as a great deal.</li>
-          <li className="flex gap-2"><Info aria-hidden className="mt-0.5 size-4 shrink-0" /> In between: Meno prepares the booking and asks you to approve.</li>
+          <li className="flex gap-2"><Info aria-hidden className="mt-0.5 size-4 shrink-0" /> In between: Meno asks you. After your yes, you book it yourself.</li>
         </ul>
       </Card>
 

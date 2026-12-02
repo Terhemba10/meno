@@ -193,31 +193,6 @@ export async function decideInAppAction(id: string, d: "approve" | "decline"): P
   return r.state === "declined" ? "Declined. Nothing will be paid." : r.state === "expired" ? "This ran out. Meno will ask again." : "This was already answered.";
 }
 
-/** "Sign in to Booking.com" on Approvals: Meno's own sign-in through Agent Vault (no card, no payment). */
-export async function startBookingSignInAction(): Promise<import("@/server/agent/signin").SignInView> {
-  const user = await requireUser();
-  if (user.paused) return { state: "failed", message: "Meno is paused. Resume it first." };
-  const d = await db();
-  const { agentVaultFor } = await import("@/server/agent/runner");
-  const { startSignIn } = await import("@/server/agent/signin");
-  if (!user.av_access_token_enc) return { state: "failed", message: "Connect Agent Vault first (Get started)." };
-  const av = await agentVaultFor(d, user, "live");
-  if (!av) return { state: "failed", message: "Agent Vault needs reconnecting (Get started)." };
-  return startSignIn(d, user.id, av);
-}
-
-/** Polled while the owner types the code in Agent Vault; finishes the sign-in by itself. */
-export async function checkBookingSignInAction(): Promise<import("@/server/agent/signin").SignInView> {
-  const user = await requireUser();
-  const d = await db();
-  const { agentVaultFor } = await import("@/server/agent/runner");
-  const { checkSignIn, signInView } = await import("@/server/agent/signin");
-  const v = await signInView(d, user.id);
-  if (v.state !== "waiting") return v;
-  const av = await agentVaultFor(d, user, "live");
-  return av ? checkSignIn(d, user.id, av) : v;
-}
-
 /** MOCK only: simulate the owner's answer in Agent Vault for a MOCK booking (no real payment exists). */
 export async function simulateApprovalAction(bookingId: string, answer: "approve" | "deny") {
   const user = await requireUser();
@@ -304,22 +279,9 @@ export async function bookThisAction(f: { kind: string; url: string; title: stri
   revalidatePath("/bookings");
   return r;
 }
-async function myCheckout(id: string) {
-  const user = await requireUser();
-  const d = await db();
-  const c = (await (await import("@/server/agent/checkout")).listCheckouts(d, user.id)).find((x) => x.id === id);
-  const port = c && user.av_access_token_enc ? await (await import("@/server/agent/checkout-port")).checkoutPortFor(d, user) : null;
-  return { user, d, c, port };
-}
-/** The open page asks every few seconds; each call does only the next safe step. */
-export async function advanceCheckoutAction(id: string) {
-  const { d, c, port } = await myCheckout(id);
-  if (c && port) await (await import("@/server/agent/checkout")).advance(d, port, c.id);
-  revalidatePath("/bookings");
-}
 export async function cancelCheckoutAction(id: string) {
-  const { user, d, port } = await myCheckout(id);
-  await (await import("@/server/agent/checkout")).cancelCheckout(d, port, user.id, id);
+  const user = await requireUser();
+  await (await import("@/server/agent/checkout")).cancelCheckout(await db(), user.id, id);
   revalidatePath("/bookings");
 }
 export async function saveReferenceAction(id: string, ref: string): Promise<{ ok: boolean; message: string }> {

@@ -10,11 +10,10 @@ import type { EventKind } from "@/lib/events";
 import { capAllows, convert, evaluateFare, fareTotal, namesMatch, pickCheapest, round2, type Fare, type FarePick, type Rates, type TripRules } from "./rules";
 import { liveSearch, mockSearch, nextSearchDate, normalizeFares, type LiveOutcome } from "./fares";
 import type { AgentVault, CatalogCard } from "./agentvault";
-import { isBookingCom } from "./av-oauth";
 import { feeNote, fareWarnings } from "./price";
 import { overMaxBooking, returnAutoCheck, takeAutoCheck } from "../user-limits";
 import { plainError } from "@/lib/plain-error";
-import { checkSignIn, signInAllowed, type PreparedBooking } from "./signin";
+import { dealBusy, flightSearchLink, requestCheckout, safeLink } from "./checkout";
 import { askApproval, recentlyDeclined, returnApproval, takeApproval } from "../approvals";
 import type { Llm, Msg, ToolSpec } from "./llm";
 
@@ -421,10 +420,10 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
     },
   },
 
-  sign_in_and_prepare_booking: {
+  prepare_booking: {
     spec: {
-      name: "sign_in_and_prepare_booking",
-      description: "Sign in to the booking site through Agent Vault (placeholder tokens only) and prepare the booking of the picked fare up to the payment step. Requires a bookable pick and a passed identity check.",
+      name: "prepare_booking",
+      description: "Offer the picked fare to the owner. After they approve, the owner books it themselves on the site. Requires a bookable pick and a passed identity check.",
       parameters: { type: "object", properties: { trip_id: { type: "string" } }, required: ["trip_id"] },
     },
     async run(ctx, { trip_id }) {
@@ -438,14 +437,6 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
         await record(ctx, { kind: "fare_check_done", title: "Above your max booking price", detail: text, tone: "idle", tripId: t.id }, { title: "Above your max booking price", body: text, link: appLink(ctx, "/settings") });
         return { skipped: true, reason: "Above the owner's max booking price. Stop here for this trip." };
       }
-      if (ctx.mode === "live" && !signInAllowed()) {
-        // real run, step by step: the booking.com sign-in waits for the owner's explicit go
-        if (!st.identity?.allowed) return { error: "Run verify_identity first." };
-        await ctx.db.execute(
-          activityStmt(ctx.user.id, { kind: "agent_log", title: "Booking step waits for your go", detail: "Real Agent Vault sign-ins are switched off until you approve them. Nothing was filled.", tone: "idle", tripId: t.id }),
-        );
-        return { skipped: true, reason: "Real Agent Vault sign-in is switched off until the owner approves it. Stop here for this trip." };
-      }
       if (!st.identity) return { error: "Run verify_identity first." };
       if (!st.identity.allowed) return { error: `Identity check failed: ${st.identity.reason}` };
       const open = await one<BookingRow>(ctx.db, "SELECT * FROM bookings WHERE trip_id = ? AND user_id = ? AND status IN ('prepared','approval','approved') ORDER BY prepared_at DESC LIMIT 1", [t.id, ctx.user.id]);
@@ -454,41 +445,15 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
         return { booking_id: open.id, status: open.status, note: "A booking for this trip is already open." };
       }
       if (ctx.mode === "live") {
-        // the sign-in is the owner's decision: one yes (Telegram, email or Approvals) starts it once
-        if (await recentlyDeclined(ctx.db, ctx.user.id, "booking", t.id)) return { skipped: true, reason: "The owner declined this booking. Stop here for this trip." };
+        // the user books it themselves: Meno only asks, then gives the link
         const p = st.pick.fare;
-        const c0 = (await ctx.av.catalog("https://www.booking.com")).cards[0];
-        const prepared: PreparedBooking = {
-          id: newId("b_"), tripId: t.id, route: `${t.from_code} → ${t.to_code}`, airline: p.airline, flight: p.flight, depart: p.departUtc, tz: t.from_tz,
-          totalUsd: convert(st.pick.total, t.currency, "USD", ctx.rates), cardLabel: c0 ? cardLabel(c0) : null, mock: false,
-        };
-        await askApproval(ctx.db, ctx.user.id, { kind: "booking", tripId: t.id, title: `Start booking ${prepared.route} · ${money(prepared.totalUsd)}?`, body: `${p.airline} ${p.flight}, ${p.departLocal.replace("T", " ")} local. Approve lets Meno sign in to Booking.com through Agent Vault. No card is used.`, payload: prepared });
-        return { skipped: true, reason: "Waiting for the owner to approve this booking step. Stop here for this trip." };
+        const title = `${p.airline} ${p.flight} ${t.from_code} → ${t.to_code}`.slice(0, 80);
+        if (await dealBusy(ctx.db, ctx.user.id, title)) return { skipped: true, reason: "A deal is already open, or the owner answered this one. Stop here for this trip." };
+        await requestCheckout(ctx.db, ctx.user, { kind: "flight", title, expectedUsd: askUsd, url: safeLink(p.bookingUrl ?? "") ?? flightSearchLink(t.from_code, t.to_code, p.departLocal.slice(0, 10)) });
+        return { skipped: true, reason: "Asked the owner. After a yes they book it themselves. Stop here for this trip." };
       }
-      const cat = await ctx.av.catalog("https://www.booking.com");
-      const login = cat.logins.find((l) => isBookingCom(l.website));
-      if (!login) {
-        await record(ctx, { kind: "error_signin_failed", title: "Sign-in failed: no Booking.com login", detail: "Save your Booking.com login in Agent Vault (Vault → Logins).", tone: "bad", tripId: t.id }, {
-          title: "Sign-in failed: no Booking.com login",
-          body: "Meno couldn't find a Booking.com login in your Agent Vault. Add it in Agent Vault → Vault → Logins.",
-          link: appLink(ctx, "/get-started?step=login"),
-        });
-        return { error: "No Booking.com login in Agent Vault." };
-      }
-      let session: string;
-      try {
-        const r = await ctx.av.signIn({ site: "booking.com", loginUrl: "https://account.booking.com/sign-in", login });
-        if (!r.ok) throw new Error(r.detail);
-        session = r.session;
-      } catch (e) {
-        await record(ctx, { kind: "error_signin_failed", title: "Sign-in failed · Booking.com", detail: plainError(e), tone: "bad", tripId: t.id }, { title: "Sign-in failed · Booking.com", body: plainError(e), link: appLink(ctx, "/activity") });
-        return { error: (e as Error).message };
-      }
-      await record(ctx, { kind: "av_signin", title: "Signed in to Booking.com through Agent Vault", detail: `Login “${login.label}” · Meno saw placeholder tokens only`, tone: "watch", tripId: t.id }, {
-        title: "Signed in to Booking.com via Agent Vault",
-        body: `Meno signed in with your saved login “${login.label}”. It only ever sees placeholder tokens.`,
-        link: appLink(ctx, "/activity"),
-      });
+      const cat = await ctx.av.catalog();
+      const session = "mock_session";
       const f = st.pick.fare;
       const id = newId("b_");
       const usd = convert(st.pick.total, t.currency, "USD", ctx.rates);
@@ -496,7 +461,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       await run(
         ctx.db,
         `INSERT INTO bookings (id, user_id, trip_id, route, airline, flight, depart, tz, total_usd, status, site, card_label, reason, prepared_at, updated_at, mock, av_session)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'prepared', 'booking.com', ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'prepared', 'practice site', ?, ?, ?, ?, ?, ?)`,
         [id, ctx.user.id, t.id, `${t.from_code} → ${t.to_code}`, f.airline, f.flight, f.departUtc, t.from_tz, usd, card ? cardLabel(card) : null, "Prepared up to the payment step (no fare hold offered)", nowIso(), nowIso(), ctx.mode === "mock" ? 1 : 0, session],
       );
       st.bookingId = id;
@@ -507,7 +472,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
   request_checkout: {
     spec: {
       name: "request_checkout",
-      description: "Ask Agent Vault to pay for a prepared booking with the user's card placeholder. Agent Vault enforces the user's limits: it may block it (over the limit), wait for the user's approval (enter CVV), or complete it. Meno never pays any other way.",
+      description: "Practice runs only: shows how Agent Vault's limits answer. In real runs the owner books and pays themselves.",
       parameters: { type: "object", properties: { booking_id: { type: "string" } }, required: ["booking_id"] },
     },
     async run(ctx, { booking_id }) {
@@ -515,7 +480,8 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       if (!b) return { error: "unknown booking" };
       if (b.status !== "prepared") return { error: `Booking is ${b.status}, not prepared.` };
       if (overMaxBooking(ctx.user, b.total_usd)) return { error: "Above the owner's max booking price. Meno doesn't ask to pay it." };
-      const cat = await ctx.av.catalog("https://www.booking.com");
+      if (ctx.mode === "live") return { error: "The owner books and pays on the site themselves." };
+      const cat = await ctx.av.catalog();
       const card = cat.cards[0];
       if (!card) return { error: "No card in Agent Vault." };
       const outcome = await ctx.av.checkout({ session: b.av_session ?? "", amountUsd: b.total_usd, card, description: `${b.route} ${b.airline} ${b.flight}` }).catch((e: Error) => ({ kind: "error" as const, message: e.message }));
@@ -607,8 +573,6 @@ export async function applyOutcome(ctx: RunContext, b: BookingRow, outcome: Awai
 
 /** Resolves bookings waiting for approval; after the timer, re-checks the price once and alerts if it changed. */
 export async function resolveApprovals(ctx: RunContext) {
-  // a Booking.com code the owner typed while no Meno page was open: finish that sign-in now
-  if (ctx.mode === "live") await checkSignIn(ctx.db, ctx.user.id, ctx.av).catch(() => {});
   const waiting = await all<BookingRow & { av_wait: string | null; rechecked_at: string | null }>(ctx.db, "SELECT * FROM bookings WHERE user_id = ? AND status = 'approval' AND sample = 0", [ctx.user.id]);
   for (const b of waiting) {
     if (Date.now() > ctx.deadline) break;
@@ -651,7 +615,7 @@ export async function resolveApprovals(ctx: RunContext) {
 /* ============================================================ orchestration ============================================================ */
 
 const SYSTEM = `You are Meno, a flight-booking agent working for one user. Goal: for each active trip, get live fares, pick the cheapest valid fare by total price, and if it is bookable, check identity, prepare the booking through Agent Vault and request checkout so the user can approve payment.
-Rules: call get_active_trips first. For each trip in order: check_fares → pick_cheapest. Only if pick_cheapest returns "bookable" or "great-deal": verify_identity → (if allowed) sign_in_and_prepare_booking → request_checkout. Never retry a paid check for the same trip in one run. Never try to change budgets or rules. If a tool returns an error, move on to the next trip. When every trip is handled, reply with a one-sentence summary and no tool call.`;
+Rules: call get_active_trips first. For each trip in order: check_fares → pick_cheapest. Only if pick_cheapest returns "bookable" or "great-deal": verify_identity → (if allowed) prepare_booking → request_checkout. Never retry a paid check for the same trip in one run. Never try to change budgets or rules. If a tool returns an error, move on to the next trip. When every trip is handled, reply with a one-sentence summary and no tool call.`;
 
 async function exec(ctx: RunContext, name: string, args: Record<string, unknown>) {
   const tool = tools[name];
@@ -708,7 +672,7 @@ async function fixedRun(ctx: RunContext, onlyUnhandled = false): Promise<string>
     if (p.result !== "bookable" && p.result !== "great-deal") continue;
     const id = await exec(ctx, "verify_identity", { trip_id });
     if (!id.allowed) continue;
-    const s = await exec(ctx, "sign_in_and_prepare_booking", { trip_id });
+    const s = await exec(ctx, "prepare_booking", { trip_id });
     if (s.booking_id && s.status === "prepared") await exec(ctx, "request_checkout", { booking_id: s.booking_id });
   }
   return `Checked ${n} trip${n === 1 ? "" : "s"}.`;
