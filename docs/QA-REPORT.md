@@ -114,7 +114,7 @@ Nothing was paid, filled or booked. All switches stayed off.
 
 | Check | Result |
 | --- | --- |
-| Automatic tests | 190 pass (53 new) |
+| Automatic tests | 191 pass (54 new) |
 | Caller with Self Agent ID | 5 free, then 402. Two agents of one person share the 5. Ten calls at once still get 5. |
 | Caller without Self Agent ID | Always pays. The 11th paid request in an hour gets 429. |
 | Fake, expired, future or replayed proof | Refused with 401, also together with a payment |
@@ -123,6 +123,7 @@ Nothing was paid, filled or booked. All switches stayed off.
 | Wrong price, receiver, token or chain | Refused |
 | Same payment twice at once | One answer, one charge |
 | Payment fails or the answer is lost | No fares given; the payment can't be used again |
+| What is sold | Meno's own pick and price signals, with credit. Never the list of fares (automatic test). |
 | True total | Bags and seats added when listed; otherwise "fees unknown" |
 | Warnings | Long and overnight layovers, possible self-transfer |
 | Fare history | "Lowest in 14 days" and price drops; different travel days are never compared |

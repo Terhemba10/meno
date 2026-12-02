@@ -1,7 +1,7 @@
 import { H1, H2, P, UL } from "../legal-text";
 import { paymentsOpen } from "@/server/seller/seller";
 
-export const metadata = { title: "For agents", description: "Buy live flight fares from Meno with x402 on Celo. Free checks with Self Agent ID." };
+export const metadata = { title: "For agents", description: "Buy flight price analysis from Meno with x402 on Celo. Free checks with Self Agent ID." };
 export const dynamic = "force-dynamic";
 
 const CURL = `curl -i -X POST https://meno-sand.vercel.app/api/x402/fare-check \\
@@ -28,7 +28,7 @@ export default function AgentsPage() {
   return (
     <>
       <H1>Fare checks for agents</H1>
-      <P>Send a route and a date. Get the cheapest flights, by total price.</P>
+      <P>Send a route and a date. Get Meno’s analysis: the cheapest flight by total price, and how the price is moving.</P>
       {!paymentsOpen() && <p className="mt-4 rounded-lg bg-wait-bg p-3 text-sm text-wait-fg">Payments aren’t open yet. Free checks with Self Agent ID work, and nobody is charged.</p>}
       <H2>What it costs</H2>
       <UL>
@@ -55,6 +55,15 @@ export default function AgentsPage() {
       <P>To pay, sign the x402 payment (exact, USD₮ on Celo, eip155:42220) and send it in the PAYMENT-SIGNATURE header. Any x402 v2 client does this.</P>
       <H2>The answer</H2>
       <UL>
+        <li>
+          <code>pick</code> is the cheapest of all fares compared. <code>compared</code> is how many there were.
+        </li>
+        <li>
+          <code>lowestIn14Days</code>, <code>droppedUsd</code> and <code>roseUsd</code> show how the price is moving.
+        </li>
+        <li>
+          <code>credit</code> names the source: MrScraper flight data, bought through Buy. The list of fares isn’t sold.
+        </li>
         <li>
           <code>total</code> is fare + bags + seats, when the source lists them.
         </li>

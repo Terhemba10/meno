@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { all, one, openMemory, run } from "@/server/db";
+import { all, one, openMemory } from "@/server/db";
 import { CACHE_MS, handleFareCheck, paymentRequired, PRICE_ATOMIC, putCache, setUpstreamCap, upstreamCap, type Ports } from "@/server/seller/seller";
 import { MENO_AGENT_WALLET } from "@/lib/celo";
-import { normalizeFares } from "@/server/agent/fares";
 import type { Fare } from "@/server/agent/rules";
 
 const NOW = Date.parse("2026-12-03T10:00:00Z");
@@ -188,7 +187,7 @@ describe("payment checks", () => {
     const { call } = await setup({ settle: async () => ({ success: false }) });
     const r = await call(pay());
     expect(r.status).toBe(402);
-    expect(r.body.fares).toBeUndefined();
+    expect(r.body.pick).toBeUndefined();
     expect((await call(pay())).status).toBe(403);
   });
   it("settle answer lost: 502, and the payment can't be used again", async () => {
@@ -213,11 +212,22 @@ it("bad input: clear 400, never charged", async () => {
   expect(calls.settle).toBe(0);
 });
 
-it("the answer is sorted by true total and says when fees are unknown", async () => {
+it("sells Meno's own analysis with credit, never the list of fares", async () => {
   const { db, call } = await setup({}, false);
   await putCache(db, Q, [fare({ flight: "CHEAP BASE", base: 900, bags: 80, seats: 30, bagsKnown: true, seatsKnown: true }), fare()], NOW);
-  const b = (await call(pay())).body as { cheapest: { flight: string; total: number; feesKnown: boolean }; fares: unknown[] };
-  expect(b.cheapest).toMatchObject({ flight: "QR 1407", total: 959, feesKnown: false, bags: null });
-  expect(normalizeFares).toBeTypeOf("function");
-  await run(db, "SELECT 1");
+  const b = (await call(pay())).body;
+  expect(b.pick).toMatchObject({ flight: "QR 1407", total: 959, feesKnown: false, bags: null });
+  expect(b).toMatchObject({ compared: 2, lowestIn14Days: false, droppedUsd: null });
+  expect(b.credit).toMatch(/MrScraper.*Buy/);
+  expect(JSON.stringify(b)).not.toContain("CHEAP BASE");
+  expect(JSON.stringify(await all(db, "SELECT data FROM seller_cache"))).not.toContain("CHEAP BASE");
+});
+
+it("price-drop and 14-day low compare the same route and day only", async () => {
+  const { db } = await setup({}, false);
+  await putCache(db, Q, [fare({ base: 1000 })], NOW - 2 * 86_400_000);
+  await putCache(db, { ...Q, date: "2026-12-21" }, [fare({ base: 500 })], NOW - 86_400_000);
+  expect(await putCache(db, Q, [fare()], NOW)).toMatchObject({ lowestIn14Days: true, droppedUsd: 41, roseUsd: null });
+  expect(await putCache(db, Q, [fare({ base: 990 })], NOW + 1)).toMatchObject({ lowestIn14Days: false, roseUsd: 31 });
+  expect(await putCache(db, Q, [], NOW)).toBeNull();
 });

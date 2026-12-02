@@ -41,6 +41,7 @@ Rules and examples: [/agents](https://meno-sand.vercel.app/agents).
 | No Self Agent ID | Always 0.03 USD₮, up to 10 paid requests an hour |
 | Fake, old or reused proof | Refused (401) |
 
+- Meno sells its own analysis: one pick, price drops and the 14-day low. It credits the source (MrScraper data, bought through Buy). The list of fares isn't sold, because the reselling terms are unclear.
 - Payments go to Meno's agent wallet through Celo's x402 facilitator. No fares means no charge.
 - Answers are saved for 15 minutes. Fresh checks from the owner's wallet have a daily cap, 0 by default.
 - The total is fare + bags + seats when the source lists them. If not, Meno says "fees unknown".

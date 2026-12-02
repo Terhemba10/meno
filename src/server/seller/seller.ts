@@ -8,10 +8,11 @@ import { ATTRIBUTION_TAG, MENO_AGENT_WALLET, TOKENS } from "@/lib/celo";
 import { airportByCode } from "../airports";
 import { all, nowIso, one, run, type DB } from "../db";
 import type { Fare } from "../agent/rules";
-import { describeFare, type PublicFare } from "../agent/price";
+import { describeFare, historyNote, type PastCheck, type PublicFare } from "../agent/price";
 
 /**
- * Meno sells fare checks to other agents (x402 on Celo, USD₮, paid to Meno's registered agent wallet).
+ * Meno sells its own ANALYSIS of fares to other agents: one pick, a price-drop signal and a 14-day low, with credit
+ * to the source. Never the raw list of fares (the source's terms on reselling are unclear) (x402 on Celo, USD₮, paid to Meno's registered agent wallet).
  * Self Agent ID decides how a caller is treated:
  *   valid proof  → 5 free checks per day PER HUMAN (all agents of one person share them), then 0.03 USD₮
  *   no proof     → always 0.03 USD₮, 10 requests an hour
@@ -50,14 +51,14 @@ export function paymentRequired(error = "Payment required") {
   return {
     x402Version: 2,
     error,
-    resource: { url: sellerUrl(), description: "Live flight fares for one route and date, cheapest true total first.", mimeType: "application/json" },
+    resource: { url: sellerUrl(), description: "Meno's analysis of live flight fares for one route and date: the cheapest by true total, price drops and 14-day lows.", mimeType: "application/json" },
     accepts: [requirement()],
     extensions: {
       ...declareDiscoveryExtension({
         bodyType: "json",
         input: EXAMPLE,
         inputSchema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" }, date: { type: "string" } }, required: ["from", "to", "date"] },
-        output: { example: { route: "DOH-LOS", date: "2026-12-20", cheapest: { flight: "QR 1407", total: 959, currency: "USD", feesKnown: false } } },
+        output: { example: { route: "DOH-LOS", date: "2026-12-20", pick: { flight: "QR 1407", total: 959, currency: "USD", feesKnown: false }, compared: 59, lowestIn14Days: true, droppedUsd: 41, roseUsd: null } },
       } as Parameters<typeof declareDiscoveryExtension>[0]),
       // Celo's facilitator doesn't write this tag yet; it is picked up by itself once it does
       "builder-code": declareBuilderCodeExtension(ATTRIBUTION_TAG),
@@ -130,14 +131,27 @@ export async function sellerStats(db: DB, now = Date.now()) {
 
 /* ---------------- cache ---------------- */
 const cacheKey = (q: { from: string; to: string; date: string }) => `${q.from}-${q.to}-${q.date}`;
-export async function putCache(db: DB, q: { from: string; to: string; date: string }, fares: Fare[], now = Date.now()) {
-  const list = fares.map(describeFare).sort((a, b) => a.total - b.total).slice(0, 10);
-  await run(db, "INSERT INTO seller_cache (key, data, at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, at = excluded.at", [cacheKey(q), JSON.stringify(list), new Date(now).toISOString()]);
-  return list;
+export const CREDIT = "Analysis by Meno (meno-sand.vercel.app). Based on flight search data from MrScraper, bought through Buy (usebuy.ai).";
+export type Analysis = { pick: PublicFare; compared: number; lowestIn14Days: boolean; droppedUsd: number | null; roseUsd: number | null };
+/** Keeps only Meno's own result and the cheapest totals it has seen. The list of fares is never stored or sold. */
+export async function putCache(db: DB, q: { from: string; to: string; date: string }, fares: Fare[], now = Date.now()): Promise<Analysis | null> {
+  const list = fares.map(describeFare).sort((a, b) => a.total - b.total);
+  if (!list.length) return null;
+  const at = new Date(now).toISOString(), pick = list[0];
+  const put = (key: string, data: unknown) => run(db, "INSERT INTO seller_cache (key, data, at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, at = excluded.at", [key, JSON.stringify(data), at]);
+  const old = await one<{ data: string }>(db, "SELECT data FROM seller_cache WHERE key = ?", ["low:" + cacheKey(q)]);
+  const past = (old ? (JSON.parse(old.data) as PastCheck[]) : []).filter((p) => now - Date.parse(p.at) <= 30 * 86_400_000);
+  // signals compare US dollars only, for this exact route and day
+  if (pick.currency === "USD") past.push({ at, usd: pick.total, travelDate: q.date });
+  const n = pick.currency === "USD" ? historyNote(past, now) : { lowest14: false, drop: null, rise: null };
+  const a: Analysis = { pick, compared: list.length, lowestIn14Days: n.lowest14, droppedUsd: n.drop, roseUsd: n.rise };
+  await put("low:" + cacheKey(q), past.slice(-60));
+  await put("a:" + cacheKey(q), a);
+  return a;
 }
 async function getCache(db: DB, q: { from: string; to: string; date: string }, now: number) {
-  const r = await one<{ data: string; at: string }>(db, "SELECT data, at FROM seller_cache WHERE key = ?", [cacheKey(q)]);
-  return r && now - Date.parse(r.at) < CACHE_MS ? { fares: JSON.parse(r.data) as PublicFare[], at: r.at } : null;
+  const r = await one<{ data: string; at: string }>(db, "SELECT data, at FROM seller_cache WHERE key = ?", ["a:" + cacheKey(q)]);
+  return r && now - Date.parse(r.at) < CACHE_MS ? { analysis: JSON.parse(r.data) as Analysis, at: r.at } : null;
 }
 
 /* ---------------- input ---------------- */
@@ -263,15 +277,15 @@ export async function handleFareCheck(db: DB, ports: Ports, r: { headers: Header
 }
 
 const noData = (): Answer => ({ status: 409, body: { error: "No fresh fares for this route and date right now. Nothing was charged and no free check was used." }, headers: { "Retry-After": "900" } });
-function result(q: { from: string; to: string; date: string }, got: { fares: PublicFare[]; at: string; fresh: boolean }) {
+function result(q: { from: string; to: string; date: string }, got: { analysis: Analysis; at: string; fresh: boolean }) {
   return {
     route: `${q.from}-${q.to}`,
     date: q.date,
     checkedAt: got.at,
     fresh: got.fresh,
-    cheapest: got.fares[0] ?? null,
-    fares: got.fares,
-    note: "total = fare + bags + seats where the source gives them. feesKnown: false means bags and seats may cost extra.",
+    ...got.analysis,
+    credit: CREDIT,
+    note: "pick = the lowest total of all fares compared. total = fare + bags + seats where the source gives them. feesKnown: false means bags and seats may cost extra.",
   };
 }
 
@@ -284,7 +298,8 @@ async function getFares(db: DB, ports: Ports, q: { from: string; to: string; dat
   const fares = await ports.upstream(q).catch(() => undefined);
   if (fares === null) await giveBack(db, "seller_upstream", "owner", day); // nothing was bought
   if (!fares?.length) return null;
-  return { fares: await putCache(db, q, fares, now), at: new Date(now).toISOString(), fresh: true };
+  const analysis = await putCache(db, q, fares, now);
+  return analysis ? { analysis, at: new Date(now).toISOString(), fresh: true } : null;
 }
 
 export const recentSales = (db: DB) => all<{ tx: string | null; at: string }>(db, "SELECT tx, at FROM seller_payments WHERE status = 'settled' AND tx IS NOT NULL ORDER BY at DESC LIMIT 5");
