@@ -238,4 +238,51 @@ export const SCHEMA: string[] = [
   ALTER TABLE users ADD COLUMN self_agent_address TEXT;
   ALTER TABLE users ADD COLUMN self_proof_expires_at TEXT
   `,
+  // v6: two-factor sign-in (keys encrypted, codes hashed) and one-action approvals from Telegram/email
+  `
+  ALTER TABLE users ADD COLUMN totp_secret_enc TEXT;
+  ALTER TABLE users ADD COLUMN totp_pending_enc TEXT;
+  ALTER TABLE users ADD COLUMN totp_on INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN email2fa_on INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN twofa_fails INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN twofa_locked_until TEXT;
+  ALTER TABLE users ADD COLUMN ask_before_check INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE backup_codes (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    used_at TEXT
+  );
+  CREATE INDEX backup_codes_user ON backup_codes(user_id);
+  CREATE TABLE login_challenges (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose TEXT NOT NULL,
+    next TEXT NOT NULL,
+    how TEXT NOT NULL,
+    is_new INTEGER NOT NULL DEFAULT 0,
+    expires_at TEXT NOT NULL,
+    tries INTEGER NOT NULL DEFAULT 0,
+    email_hash TEXT,
+    email_expires_at TEXT,
+    email_sent_at TEXT,
+    email_sends INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE action_approvals (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    trip_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    payload TEXT,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    decided_at TEXT,
+    via TEXT
+  );
+  CREATE INDEX action_approvals_user ON action_approvals(user_id, status)
+  `,
 ];

@@ -22,6 +22,7 @@ function GoogleIcon() {
 
 const ERRORS: Record<string, string> = {
   "google-not-configured": "Google sign-in isn't set up on this server yet. Use your email instead.",
+  "two-factor-expired": "That second step ran out. Please sign in again.",
   "google-failed": "Google sign-in didn't complete. Please try again.",
   "account-deleted": "Your account and all its data were deleted. Thanks for trying Meno.",
 };

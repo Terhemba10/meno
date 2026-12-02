@@ -55,6 +55,14 @@ export type UserRow = {
   self_agent_key_enc: string | null;
   self_agent_address: string | null;
   self_proof_expires_at: string | null;
+  totp_secret_enc: string | null;
+  totp_pending_enc: string | null;
+  totp_on: number;
+  totp_last_step: number;
+  email2fa_on: number;
+  twofa_fails: number;
+  twofa_locked_until: string | null;
+  ask_before_check: number;
 };
 
 /** Finds or creates the user for a verified email (or a Google account). Returns [user, isNew]. */

@@ -1,13 +1,14 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { db } from "@/server/db";
+import { db, one } from "@/server/db";
 import { cancelCode, requestCode, verifyCode } from "@/server/auth/codes";
-import { upsertUser } from "@/server/auth/sessions";
-import { endSession, startSession } from "@/server/auth/current";
+import { upsertUser, type UserRow } from "@/server/auth/sessions";
+import { endSession } from "@/server/auth/current";
+import { CHALLENGE_COOKIE, finishFirstFactor, finishSecondFactor, safeNext } from "@/server/auth/finish";
+import { checkSecondFactor, closeChallenge, dropEmailCode, newEmailCode, openChallenge } from "@/server/auth/twofa";
 import { codeEmail, sendEmail } from "@/server/email";
-import { logAndNotify } from "@/server/events";
 import { describeAgent } from "@/server/ua";
 
 export type CodeRequestState = { ok: boolean; message?: string; retryInSec?: number; googleHint?: boolean };
@@ -50,23 +51,41 @@ export async function verifyCodeAction(email: string, code: string, next: string
   }
   const [user, isNew] = await upsertUser((await db()), r.email);
   const ua = (await headers()).get("user-agent");
-  await startSession(user.id, ua);
-  const how = `an email code${ua ? ` · ${describeAgent(ua)}` : ""}`;
-  await logAndNotify(
-    await db(),
-    user.id,
-    { kind: "account_new_signin", title: isNew ? "Account created" : "New sign-in", detail: `Signed in with ${how}`, tone: "idle" },
-    { title: isNew ? "Welcome to Meno" : "New sign-in to Meno", body: `Someone signed in to your Meno account with ${how}. If this wasn't you, sign out everywhere and contact us.`, link: `${process.env.APP_URL ?? ""}/activity` },
-  );
-  redirect(isNew ? "/get-started" : safeNext(next));
+  redirect(await finishFirstFactor(user, { isNew, how: `an email code${ua ? ` · ${describeAgent(ua)}` : ""}`, ua, next }));
+}
+
+/** The second step: emails a code for this sign-in only. */
+export async function sendSecondFactorEmailAction(): Promise<CodeRequestState> {
+  const d = await db();
+  const c = await openChallenge(d, (await cookies()).get(CHALLENGE_COOKIE)?.value);
+  const u = c ? await one<UserRow>(d, "SELECT * FROM users WHERE id = ?", [c.user_id]) : null;
+  if (!c || !u) redirect("/sign-in?error=two-factor-expired");
+  if (!u.email2fa_on) return { ok: false, message: "Email codes are off for this account." };
+  const r = await newEmailCode(d, c);
+  if (!r.ok) return { ok: false, message: r.reason === "cooldown" ? `Please wait ${r.retryInSec}s before asking for a new code.` : "Too many codes. Start again.", retryInSec: r.retryInSec };
+  const sent = await sendEmail({ to: u.email, ...codeEmail(r.code, "security") });
+  if (sent.ok) return { ok: true };
+  await dropEmailCode(d, c);
+  return { ok: false, message: "We couldn't send the email just now. Try again in a minute." };
+}
+
+export async function verifySecondFactorAction(code: string): Promise<VerifyState> {
+  const d = await db();
+  const c = await openChallenge(d, (await cookies()).get(CHALLENGE_COOKIE)?.value);
+  const u = c ? await one<UserRow>(d, "SELECT * FROM users WHERE id = ?", [c.user_id]) : null;
+  if (!c || !u) redirect("/sign-in?error=two-factor-expired");
+  const r = await checkSecondFactor(d, c, String(code), { totp: true, backup: true, email: !!u.email2fa_on });
+  if (!r.ok) {
+    if (r.reason === "expired") redirect("/sign-in?error=two-factor-expired");
+    if (r.reason === "locked") return { ok: false, message: "Too many wrong codes. Try again in 15 minutes." };
+    return { ok: false, message: r.left ? `That code isn't right. ${r.left} ${r.left === 1 ? "try" : "tries"} left.` : "That code isn't right. Start again." };
+  }
+  if (!(await closeChallenge(d, c))) redirect("/sign-in?error=two-factor-expired");
+  await finishSecondFactor(u.id, c.how, r.used, !!c.is_new, (await headers()).get("user-agent"));
+  redirect(safeNext(c.next));
 }
 
 export async function signOutAction() {
   await endSession();
   redirect("/sign-in");
 }
-
-function safeNext(n: string) {
-  return n.startsWith("/") && !n.startsWith("//") ? n : "/";
-}
-

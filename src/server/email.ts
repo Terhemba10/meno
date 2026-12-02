@@ -46,17 +46,17 @@ const header = () => `<table role="presentation" cellpadding="0" cellspacing="0"
 </tr></table>`;
 
 /** Clean light email that also reads well in dark-mode mail apps (no background images, explicit colours). */
-export function codeEmail(code: string): Omit<Mail, "to"> {
+export function codeEmail(code: string, kind: "sign-in" | "security" = "sign-in"): Omit<Mail, "to"> {
   const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
   return {
-    subject: `${spaced} is your Meno sign-in code`,
-    text: `Your Meno sign-in code is ${spaced}.\n\nIt works once and expires in 10 minutes. If you didn't ask for it, ignore this email.\n\nMeno never asks for your card or password.`,
+    subject: `${spaced} is your Meno ${kind} code`,
+    text: `Your Meno ${kind} code is ${spaced}.\n\nIt works once and expires in 10 minutes. If you didn't ask for it, ignore this email.\n\nMeno never asks for your card or password.`,
     html: `<!doctype html><html><head><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"></head>
 <body style="margin:0;padding:24px;background:#f5f7fa;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a">
 <table role="presentation" width="100%" style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #dde3ea;border-radius:12px">
 <tr><td style="padding:24px">
 ${header()}
-<h1 style="margin:0 0 16px;font-size:20px;color:#0f172a">Your sign-in code</h1>
+<h1 style="margin:0 0 16px;font-size:20px;color:#0f172a">Your ${kind} code</h1>
 <p style="margin:0 0 16px;font-size:32px;letter-spacing:6px;font-weight:700;color:#1d4ed8">${spaced}</p>
 <p style="margin:0 0 8px;font-size:15px;color:#0f172a">It works once and expires in 10 minutes.</p>
 <p style="margin:0;font-size:14px;color:#4b5563">Didn't ask for it? Ignore this email. 🔒 Meno never asks for your card or password.</p>

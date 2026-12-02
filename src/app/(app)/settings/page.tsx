@@ -3,6 +3,8 @@ import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
 import { hasSample, notificationPrefs } from "@/server/repo";
 import { setupState } from "@/server/setup";
+import { backupLeft } from "@/server/auth/twofa";
+import { Security } from "./security";
 import { DeleteAccount } from "./delete-account";
 
 export const metadata = { title: "Settings" };
@@ -32,6 +34,7 @@ export default async function SettingsPage() {
       hasSample={await hasSample(d, u.id)}
       erc8004Id={process.env.MENO_ERC8004_AGENT_ID || null}
     />
+      <Security totp={!!u.totp_on} email={!!u.email2fa_on} backupLeft={u.totp_on ? await backupLeft(d, u.id) : 0} />
       <DeleteAccount />
     </div>
   );
