@@ -6,6 +6,8 @@ import { setupState } from "@/server/setup";
 import { emailBlocked } from "@/server/email";
 import { backupLeft } from "@/server/auth/twofa";
 import { Security } from "./security";
+import { sellerStats } from "@/server/seller/seller";
+import { SellerCap } from "./seller-cap";
 import { DeleteAccount } from "./delete-account";
 
 export const metadata = { title: "Settings" };
@@ -39,6 +41,7 @@ export default async function SettingsPage() {
       erc8004Id={process.env.MENO_ERC8004_AGENT_ID || null}
     />
       <Security emailOk={!emailBlocked(u.email)} totp={!!u.totp_on} email={!!u.email2fa_on} backupLeft={u.totp_on ? await backupLeft(d, u.id) : 0} />
+      {process.env.OWNER_EMAIL && u.email === process.env.OWNER_EMAIL.trim().toLowerCase() ? <SellerCap {...await sellerStats(d)} /> : null}
       <DeleteAccount />
     </div>
   );

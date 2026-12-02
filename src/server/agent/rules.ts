@@ -22,6 +22,14 @@ export type Fare = {
   base: number;
   bags: number;
   fees: number;
+  /** seat fees, when the source lists them */
+  seats?: number;
+  /** does the source list bag and seat fees at all? If not, the total may grow and Meno says so */
+  bagsKnown?: boolean;
+  seatsKnown?: boolean;
+  /** departure day and airline of every flight in the journey, when known */
+  legDates?: string[];
+  legAirlines?: string[];
   currency: string;
 };
 
@@ -41,7 +49,7 @@ export type TripRules = {
 /** units of `currency` per 1 USD, e.g. { USD: 1, QAR: 3.64, NGN: 1540 } */
 export type Rates = Record<string, number>;
 
-export const fareTotal = (f: Pick<Fare, "base" | "bags" | "fees">) => round2(f.base + f.bags + f.fees);
+export const fareTotal = (f: Pick<Fare, "base" | "bags" | "fees" | "seats">) => round2(f.base + f.bags + f.fees + (f.seats ?? 0));
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Converts an amount between currencies through USD. Throws if a rate is missing (never guesses). */
@@ -110,7 +118,7 @@ export type FarePick = {
 };
 
 /**
- * The cheapest VALID fare by TOTAL price (base + bags + fees) in the trip currency.
+ * The cheapest VALID fare by TOTAL price (base + bags + fees + seats) in the trip currency.
  * A cheaper fare that breaks any rule is never chosen. Returns null when no fare is valid.
  */
 export function pickCheapest(fares: Fare[], r: TripRules, rates: Rates): FarePick | null {

@@ -296,4 +296,28 @@ export const SCHEMA: string[] = [
     PRIMARY KEY (user_id, day)
   )
   `,
+  // v8: selling fare checks to agents (x402 + Self Agent ID) and the "Book this" checkout
+  `
+  CREATE TABLE seller_cache (key TEXT PRIMARY KEY, data TEXT NOT NULL, at TEXT NOT NULL);
+  CREATE TABLE seller_payments (nonce TEXT PRIMARY KEY, payer TEXT NOT NULL, status TEXT NOT NULL, tx TEXT, at TEXT NOT NULL);
+  CREATE INDEX seller_payments_payer ON seller_payments(payer, status, at);
+  CREATE TABLE seller_quota (k TEXT NOT NULL, slot TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (k, slot));
+  CREATE TABLE seller_rate (k TEXT NOT NULL, slot TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (k, slot));
+  CREATE TABLE seller_upstream (k TEXT NOT NULL, slot TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (k, slot));
+  CREATE TABLE seller_replays (sig TEXT PRIMARY KEY, expires TEXT NOT NULL);
+  CREATE TABLE checkouts (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    url TEXT NOT NULL,
+    expected_usd REAL NOT NULL,
+    stage TEXT NOT NULL,
+    session TEXT, wait TEXT,
+    detail TEXT NOT NULL DEFAULT '',
+    reference TEXT,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  );
+  CREATE INDEX checkouts_user ON checkouts(user_id, stage)
+  `,
 ];

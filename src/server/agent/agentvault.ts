@@ -66,7 +66,7 @@ export interface AgentVault {
 
 const MCP_URL = "https://mcp.agentvault.io/mcp";
 
-async function callTool(accessToken: string, name: string, args: Record<string, unknown>, opts: { keepErrors?: boolean } = {}): Promise<{ text: string; json: unknown; isError?: boolean }> {
+export async function callTool(accessToken: string, name: string, args: Record<string, unknown>, opts: { keepErrors?: boolean } = {}): Promise<{ text: string; json: unknown; isError?: boolean }> {
   const client = new Client({ name: "meno", version: "0.4.0" });
   const transport = new StreamableHTTPClientTransport(new URL(MCP_URL), { requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } });
   await client.connect(transport);

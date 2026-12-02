@@ -24,6 +24,8 @@ import {
 import { seedSample } from "@/server/sample";
 import { EVENTS } from "@/lib/events";
 
+const isOwner = (email: string) => !!process.env.OWNER_EMAIL && email === process.env.OWNER_EMAIL.trim().toLowerCase();
+
 /* Every action re-reads the session itself (never trusts the client) and scopes to that user. */
 
 export type TripFormData = {
@@ -280,6 +282,51 @@ export async function sendSummaryNowAction(): Promise<{ message: string }> {
   if (r.reason === "blocked") return { message: "Email alerts need a verified domain. Use Telegram." };
   if (r.sent) return { message: `Summary sent with ${r.items} update${r.items === 1 ? "" : "s"}.` };
   return { message: r.items ? "Couldn't send it just now. Try again in a minute." : "No routine updates are waiting for a summary yet." };
+}
+
+/* ---------------- selling fare checks (owner only) ---------------- */
+
+export async function saveSellerCapAction(n: number): Promise<{ ok: boolean; message: string }> {
+  const user = await requireUser();
+  if (!isOwner(user.email)) return { ok: false, message: "Only the owner can change this." };
+  if (!Number.isInteger(n) || n < 0 || n > 20) return { ok: false, message: "Choose a whole number from 0 to 20." };
+  await (await import("@/server/seller/seller")).setUpstreamCap(await db(), n);
+  await logActivity(await db(), user.id, { kind: "agent_log", title: "Fresh checks for other agents", detail: `Set to ${n} a day.`, tone: "idle" });
+  revalidatePath("/settings");
+  return { ok: true, message: "Saved." };
+}
+
+/* ---------------- "Book this" ---------------- */
+
+export async function bookThisAction(f: { kind: string; url: string; title: string; expectedUsd: number }): Promise<{ ok: boolean; message: string }> {
+  const user = await requireUser();
+  const r = await (await import("@/server/agent/checkout")).requestCheckout(await db(), user, { kind: String(f.kind), url: String(f.url), title: String(f.title), expectedUsd: Number(f.expectedUsd) });
+  revalidatePath("/bookings");
+  return r;
+}
+async function myCheckout(id: string) {
+  const user = await requireUser();
+  const d = await db();
+  const c = (await (await import("@/server/agent/checkout")).listCheckouts(d, user.id)).find((x) => x.id === id);
+  const port = c && user.av_access_token_enc ? await (await import("@/server/agent/checkout-port")).checkoutPortFor(d, user) : null;
+  return { user, d, c, port };
+}
+/** The open page asks every few seconds; each call does only the next safe step. */
+export async function advanceCheckoutAction(id: string) {
+  const { d, c, port } = await myCheckout(id);
+  if (c && port) await (await import("@/server/agent/checkout")).advance(d, port, c.id);
+  revalidatePath("/bookings");
+}
+export async function cancelCheckoutAction(id: string) {
+  const { user, d, port } = await myCheckout(id);
+  await (await import("@/server/agent/checkout")).cancelCheckout(d, port, user.id, id);
+  revalidatePath("/bookings");
+}
+export async function saveReferenceAction(id: string, ref: string): Promise<{ ok: boolean; message: string }> {
+  const user = await requireUser();
+  const ok = await (await import("@/server/agent/checkout")).saveReference(await db(), user.id, id, String(ref));
+  revalidatePath("/bookings");
+  return ok ? { ok, message: "Saved." } : { ok, message: "That doesn't look like a booking reference." };
 }
 
 /* ---------------- Self Agent ID (Phase 6) ---------------- */

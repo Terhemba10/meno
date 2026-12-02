@@ -5,6 +5,8 @@ import { ApprovalTimer } from "@/components/approval-timer";
 import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
 import { listBookings, type BookingRow } from "@/server/repo";
+import { checkoutAllowed, listCheckouts } from "@/server/agent/checkout";
+import { BookThis } from "./book-this";
 import { dateTime, money } from "@/lib/format";
 
 export const metadata = { title: "Bookings" };
@@ -49,13 +51,19 @@ function BookingRowView({ b, tz }: { b: BookingRow; tz: string }) {
   );
 }
 
-export default async function BookingsPage() {
+export const maxDuration = 60;
+
+export default async function BookingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
-  const all = await listBookings((await db()), user.id);
+  const d = await db();
+  const all = await listBookings(d, user.id);
+  const sp = await searchParams;
+  const pre = typeof sp.book === "string" && typeof sp.usd === "string" ? { kind: "flight", url: "", title: sp.book.slice(0, 80), usd: sp.usd } : undefined;
   const firstWithItems = TABS.find((t) => all.some((b) => b.status === t.key))?.key ?? "approval";
   return (
     <div>
       <PageIntro>Every booking Meno prepared and what happened to it. Only your approval in Agent Vault pays.</PageIntro>
+      <BookThis enabled={checkoutAllowed() && !!user.av_access_token_enc} max={user.max_booking_usd ?? null} start={pre} rows={(await listCheckouts(d, user.id)).map((c) => ({ id: c.id, kind: c.kind, title: c.title, usd: c.expected_usd, stage: c.stage, detail: c.detail, reference: c.reference }))} />
       <Tabs
         label="Booking status"
         initial={all.some((b) => b.status === "approval") ? "approval" : firstWithItems}

@@ -107,3 +107,27 @@ Not tested: a paid check by a second user, and a real paid check under the new r
 5. **Settings:** their own automatic checks (0), max booking price and daily cap.
 6. **Alerts:** on Telegram, once they connect it. No email.
 7. **Booking.com sign-in and card payments:** switched off. The sign-in button is grey and says why.
+
+## Selling fare checks, true total and Book this (3 December 2026)
+
+Nothing was paid, filled or booked. All switches stayed off.
+
+| Check | Result |
+| --- | --- |
+| Automatic tests | 190 pass (53 new) |
+| Caller with Self Agent ID | 5 free, then 402. Two agents of one person share the 5. Ten calls at once still get 5. |
+| Caller without Self Agent ID | Always pays. The 11th paid request in an hour gets 429. |
+| Fake, expired, future or replayed proof | Refused with 401, also together with a payment |
+| Fresh-check cap 0 | Never buys. No charge and no free check used. |
+| Eight callers at once with a cap of 2 | 2 bought |
+| Wrong price, receiver, token or chain | Refused |
+| Same payment twice at once | One answer, one charge |
+| Payment fails or the answer is lost | No fares given; the payment can't be used again |
+| True total | Bags and seats added when listed; otherwise "fees unknown" |
+| Warnings | Long and overnight layovers, possible self-transfer |
+| Fare history | "Lowest in 14 days" and price drops; different travel days are never compared |
+| Book this, switched off | Asks nothing; the Agent Vault actions refuse |
+| Book this, pretend browser | Hotel and flight finish. The final button is pressed once at most. |
+| Book this stops itself | Higher total, total not on the page, zero or two final buttons, limit refusal, decline, lowered max |
+
+Not tested: a real sale, a real Self proof at the seller, and a real booking. The flight form is the least certain: every airline site is different. If Meno isn't sure, it stops and presses nothing.

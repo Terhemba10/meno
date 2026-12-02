@@ -7,10 +7,11 @@ import { noticeStmts, type Notice } from "../notify";
 import { FLIGHTS_X402_PRICE } from "@/lib/celo";
 import { celoscanTx, money } from "@/lib/format";
 import type { EventKind } from "@/lib/events";
-import { capAllows, convert, evaluateFare, namesMatch, pickCheapest, round2, type Fare, type FarePick, type Rates, type TripRules } from "./rules";
+import { capAllows, convert, evaluateFare, fareTotal, namesMatch, pickCheapest, round2, type Fare, type FarePick, type Rates, type TripRules } from "./rules";
 import { liveSearch, mockSearch, nextSearchDate, normalizeFares, type LiveOutcome } from "./fares";
 import type { AgentVault, CatalogCard } from "./agentvault";
 import { isBookingCom } from "./av-oauth";
+import { feeNote, fareWarnings } from "./price";
 import { overMaxBooking, returnAutoCheck, takeAutoCheck } from "../user-limits";
 import { plainError } from "@/lib/plain-error";
 import { checkSignIn, signInAllowed, type PreparedBooking } from "./signin";
@@ -84,7 +85,9 @@ async function capSpend(ctx: RunContext) {
     ctx.user.id,
     start.toISOString(),
   ]);
-  return r?.s ?? 0;
+  // a fresh check bought for another agent counts too (owner only)
+  const sold = ctx.mode === "live" ? ((await one<{ s: number }>(ctx.db, "SELECT COALESCE(SUM(amount_usdt), 0) AS s FROM activity WHERE user_id = ? AND kind = 'agent_log' AND title LIKE 'Seller%' AND at >= ?", [ctx.user.id, start.toISOString()]))?.s ?? 0) : 0;
+  return (r?.s ?? 0) + sold;
 }
 
 const getTrip = (ctx: RunContext, id: string) => one<TripRow>(ctx.db, "SELECT * FROM trips WHERE id = ? AND user_id = ? AND sample = 0", [id, ctx.user.id]);
@@ -269,7 +272,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
           const v = evaluateFare(f, rules, ctx.rates);
           let usd = 0;
           try {
-            usd = convert(f.base + f.bags + f.fees, f.currency, "USD", ctx.rates);
+            usd = convert(fareTotal(f), f.currency, "USD", ctx.rates);
           } catch {
             /* rate missing: verdict already invalid */
           }
@@ -278,13 +281,16 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             args: [
               newId("f_"), ctx.user.id, checkId, t.id, f.airline, f.flight, f.departUtc, f.arriveLocal ?? null, f.stops, Math.max(0, ...f.layovers.map((l) => l.mins)),
-              f.base, f.bags, f.fees, f.currency, usd, v.valid ? 1 : 0, v.reasons.join("; ") || null, JSON.stringify({ id: f.id, departLocal: f.departLocal, layovers: f.layovers, durationMins: f.durationMins ?? null, bookingUrl: f.bookingUrl ?? null }),
+              f.base, f.bags, f.fees + (f.seats ?? 0), f.currency, usd, v.valid ? 1 : 0, v.reasons.join("; ") || null, JSON.stringify({ id: f.id, departLocal: f.departLocal, layovers: f.layovers, durationMins: f.durationMins ?? null, bookingUrl: f.bookingUrl ?? null, bagsKnown: !!f.bagsKnown, seatsKnown: !!f.seatsKnown, warnings: fareWarnings(f) }),
             ],
           };
         }),
         { sql: "UPDATE trips SET last_checked_at = ? WHERE id = ? AND user_id = ?", args: [nowIso(), t.id, ctx.user.id] },
       ];
       await ctx.db.batch(stmts, "write");
+      // only the OWNER's own live checks are resold; other users' checks never are
+      if (ctx.mode === "live" && !result.mock && !result.replayed && result.fares.length && q.adults === 1 && q.cabin === "Economy" && ctx.user.email === process.env.OWNER_EMAIL?.trim().toLowerCase())
+        await (await import("../seller/seller")).putCache(ctx.db, { from: q.origin, to: q.destination, date }, result.fares).catch(() => {});
 
       const tok = result.paid.token === "USDT" ? "USD₮" : result.paid.token;
       if (result.replayed) {
@@ -381,9 +387,9 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       }
       const f = pick.fare;
       const deal = pick.classification === "great-deal" ? " · great deal" : "";
-      await record(ctx, { kind: "cheapest_found", title: `Cheapest valid fare found${deal}`, detail: `${route} · ${f.airline} ${f.flight} · ${f.departLocal.replace("T", " ")} local · ${price} total ${f.id.startsWith("buy_") ? "(fare as listed; bags not itemised)" : "(incl. bags & fees)"}`, tone: "watch", tripId: t.id }, {
+      await record(ctx, { kind: "cheapest_found", title: `Cheapest valid fare found${deal}`, detail: `${route} · ${f.airline} ${f.flight} · ${f.departLocal.replace("T", " ")} local · ${price} total ${!ctx.mode.startsWith("mock") && feeNote(f) ? `(${feeNote(f)!.toLowerCase()})` : "(incl. bags & fees)"}${fareWarnings(f).length ? ` · ${fareWarnings(f).join(" · ")}` : ""}`, tone: "watch", tripId: t.id }, {
         title: `Cheapest fare · ${route} ${price}${deal}`,
-        body: `${f.airline} ${f.flight}, departs ${f.departLocal.replace("T", " ")} local, ${price} total.`,
+        body: `${f.airline} ${f.flight}, departs ${f.departLocal.replace("T", " ")} local, ${price} total.${ctx.mode === "live" && feeNote(f) ? ` ${feeNote(f)}.` : ""}${fareWarnings(f).length ? ` ${fareWarnings(f).join(". ")}.` : ""}`,
         link: appLink(ctx, "/fare-watch"),
       });
       return { result: pick.classification, fare_id: f.id, airline: f.airline, flight: f.flight, departs_local: f.departLocal, total: pick.total, currency: t.currency };
@@ -618,7 +624,7 @@ export async function resolveApprovals(ctx: RunContext) {
     if (r.error) continue;
     const st = state(ctx, b.trip_id);
     const same = st.fares?.find((f) => `${f.airline} ${f.flight}` === `${b.airline} ${b.flight}`);
-    const nowUsd = same ? convert(same.base + same.bags + same.fees, same.currency, "USD", ctx.rates) : null;
+    const nowUsd = same ? convert(fareTotal(same), same.currency, "USD", ctx.rates) : null;
     if (nowUsd === null || Math.abs(nowUsd - b.total_usd) > Math.max(1, b.total_usd * 0.01)) {
       const msg = nowUsd === null ? `${b.airline} ${b.flight} is no longer offered.` : `${b.airline} ${b.flight} is now ${money(nowUsd)} (was ${money(b.total_usd)}).`;
       if (nowUsd !== null) await run(ctx.db, "UPDATE bookings SET total_usd = ? WHERE id = ? AND user_id = ?", [nowUsd, b.id, ctx.user.id]);

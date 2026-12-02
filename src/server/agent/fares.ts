@@ -94,6 +94,9 @@ function buyFlights(root: AnyObj, searchDate: string | undefined, originTz: stri
     const departLocal = clockToLocal(day, str(x.departure_time));
     const total = num(x.price);
     if (!departLocal || !Number.isFinite(total)) return;
+    // used when the source gives them (Buy's flight search doesn't today)
+    const bag = x.bags_price ?? x.baggage_fee, seat = x.seat_fee ?? x.seats_price;
+    const bags = bag === undefined || bag === null || bag === "" ? NaN : num(bag), seats = seat === undefined || seat === null || seat === "" ? NaN : num(seat);
     fares.push({
       id: `buy_${i}_${str(x.flight_number).replace(/\s+/g, "")}`,
       airline: str(x.airline),
@@ -105,8 +108,13 @@ function buyFlights(root: AnyObj, searchDate: string | undefined, originTz: stri
       layovers: [],
       durationMins: durationToMins(x.duration),
       base: total,
-      bags: 0,
+      bags: Number.isFinite(bags) ? bags : 0,
       fees: 0,
+      seats: Number.isFinite(seats) ? seats : 0,
+      bagsKnown: Number.isFinite(bags),
+      seatsKnown: Number.isFinite(seats),
+      legDates: segs.map((g) => str(g.date)).filter(Boolean),
+      legAirlines: segs.map((g) => str(g.airline)).filter(Boolean),
       currency,
       bookingUrl: str(x.booking_url) || null,
     });
@@ -143,6 +151,7 @@ export function normalizeFares(body: unknown, originTz: string, searchDate?: str
     const base = num(price.base ?? x.base_price ?? total);
     const fees = Number.isFinite(total) && Number.isFinite(base) ? Math.max(0, total - base) : 0;
     const bags = num((x as AnyObj).bags_price ?? 0) || 0;
+    const seats = num((x as AnyObj).seats_price ?? 0) || 0;
     if (!Number.isFinite(base)) return;
     out.push({
       id: str(x.id) || `fare_${i}`,
@@ -156,6 +165,9 @@ export function normalizeFares(body: unknown, originTz: string, searchDate?: str
       base,
       bags,
       fees,
+      seats,
+      bagsKnown: (x as AnyObj).bags_price !== undefined,
+      seatsKnown: (x as AnyObj).seats_price !== undefined,
       currency: str(price.currency ?? x.currency ?? "USD").toUpperCase(),
     });
   });

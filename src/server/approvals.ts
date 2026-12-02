@@ -5,13 +5,13 @@ import { activityStmt } from "./repo";
 import { noticeStmts } from "./notify";
 
 /**
- * Approve / Decline for ONE action (a paid fare check, or a Booking.com sign-in for a booking).
+ * Approve / Decline for ONE action (a paid fare check, a Booking.com sign-in, or one "Book this" checkout).
  * Works from Telegram (only the linked chat), from email (signed links, 30 minutes, one use) and in the app.
  * An approval is used up by the one run it was given for. Agent Vault's own approvals (new seller, card,
  * security code) can't be given here: those always happen in Agent Vault.
  */
 export const APPROVAL_TTL_MS = 30 * 60_000;
-export type ApprovalKind = "fare_check" | "booking";
+export type ApprovalKind = "fare_check" | "booking" | "checkout";
 export type Approval = {
   id: string; user_id: string; kind: ApprovalKind; trip_id: string; title: string; body: string; payload: string | null;
   status: "pending" | "approved" | "declined" | "used"; created_at: string; expires_at: string; decided_at: string | null; via: string | null;
@@ -70,6 +70,7 @@ export async function decide(db: DB, userId: string, id: string, d: Decision, vi
   const status = d === "approve" ? "approved" : "declined";
   const r = await run(db, "UPDATE action_approvals SET status = ?, decided_at = ?, via = ? WHERE id = ? AND user_id = ? AND status = 'pending' AND expires_at > ?", [status, at, via, id, userId, at]);
   if (r.changes !== 1) return { state: a.status === "pending" ? "expired" : "already" };
+  if (a.kind === "checkout" && status === "declined") await run(db, "UPDATE checkouts SET stage = 'declined', detail = 'You declined it.', updated_at = ? WHERE id = ? AND user_id = ? AND stage = 'asked'", [at, a.trip_id, userId]);
   const where = { telegram: "Telegram", email: "email", app: "Meno" }[via];
   await db.execute(activityStmt(userId, { kind: d === "approve" ? "approval_received" : "approval_denied", title: `${d === "approve" ? "Approved" : "Declined"} in ${where}`, detail: a.title, tone: d === "approve" ? "ok" : "idle", tripId: a.trip_id, at }));
   return { state: status, approval: { ...a, status } };

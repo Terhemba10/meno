@@ -12,6 +12,15 @@ export async function carryOut(db: DB, a: Approval): Promise<string> {
   const user = await one<UserRow>(db, "SELECT * FROM users WHERE id = ?", [a.user_id]);
   if (!user || user.paused) return "Meno is paused.";
   if (a.kind === "fare_check") return (await startRun(db, user, { trigger: "manual", budgetMs: 45_000, llm: null, tripIds: [a.trip_id] })).summary;
+  if (a.kind === "checkout") {
+    const { advance, checkoutAllowed, startApproved } = await import("./checkout");
+    if (!checkoutAllowed()) return "Real bookings are switched off.";
+    if (!(await takeApproval(db, user.id, "checkout", a.trip_id)) || !(await startApproved(db, a.trip_id, user.id))) return "That approval was already used.";
+    const port = await (await import("./checkout-port")).checkoutPortFor(db, user);
+    if (!port) return "Agent Vault needs reconnecting.";
+    const c = await advance(db, port, a.trip_id);
+    return c?.detail && c.detail !== "working" ? c.detail : "The booking is moving. See Bookings.";
+  }
   const booking = a.payload ? (JSON.parse(a.payload) as PreparedBooking) : null;
   if (booking && overMaxBooking(user, booking.totalUsd)) {
     // the limit was lowered after Meno asked

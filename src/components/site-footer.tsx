@@ -11,6 +11,9 @@ export function SiteFooter({ className = "" }: { className?: string }) {
       <Link href="/terms" className="inline-flex min-h-9 items-center hover:text-fg hover:underline">
         Terms
       </Link>
+      <Link href="/agents" className="inline-flex min-h-9 items-center hover:text-fg hover:underline">
+        For agents
+      </Link>
       <a href="mailto:alumoterhemba@gmail.com" className="inline-flex min-h-9 items-center hover:text-fg hover:underline">
         Contact
       </a>

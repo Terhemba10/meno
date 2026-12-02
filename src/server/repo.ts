@@ -186,6 +186,14 @@ export function fareHistory(db: DB, userId: string, tripId: string, days = 30) {
     [userId, tripId, new Date(Date.now() - days * 86400_000).toISOString()],
   );
 }
+/** One point per check (not per day), with the travel date it looked at. */
+export function pastChecks(db: DB, userId: string, tripId: string, days = 60) {
+  return all<{ at: string; usd: number; travelDate: string | null }>(
+    db,
+    "SELECT at, cheapest_total_usd AS usd, search_date AS travelDate FROM fare_checks WHERE user_id = ? AND trip_id = ? AND cheapest_total_usd IS NOT NULL AND at > ? ORDER BY at",
+    [userId, tripId, new Date(Date.now() - days * 86400_000).toISOString()],
+  );
+}
 export async function latestFares(db: DB, userId: string, tripId: string): Promise<FareRow[]> {
   const last = await one<{ id: string }>(db, "SELECT id FROM fare_checks WHERE user_id = ? AND trip_id = ? AND fares_count > 0 ORDER BY at DESC LIMIT 1", [userId, tripId]);
   if (!last) return [];
@@ -356,7 +364,7 @@ export async function maxUsdTripPrice(db: DB, userId: string) {
 /* ---------------- account deletion ---------------- */
 /** Permanently deletes the user and every row they own, in one transaction. */
 export async function deleteAccount(db: DB, userId: string) {
-  const owned = ["auto_checks", "backup_codes", "login_challenges", "action_approvals", "self_sessions", "telegram_links", "agent_runs", "notification_prefs", "notifications", "activity", "fares", "bookings", "fare_checks", "trips", "sessions"];
+  const owned = ["checkouts", "auto_checks", "backup_codes", "login_challenges", "action_approvals", "self_sessions", "telegram_links", "agent_runs", "notification_prefs", "notifications", "activity", "fares", "bookings", "fare_checks", "trips", "sessions"];
   const email = (await one<{ email: string }>(db, "SELECT email FROM users WHERE id = ?", [userId]))?.email;
   await batch(db, [
     ...owned.map((t) => ({ sql: `DELETE FROM ${t} WHERE user_id = ?`, args: [userId] })),

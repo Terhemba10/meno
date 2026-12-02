@@ -11,8 +11,8 @@ export function FareChart({ data, min, max, label }: { data: { day: string; usd:
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
-          <XAxis dataKey="day" tickFormatter={(d: string) => d.slice(8)} stroke="var(--muted)" tick={{ fill: "var(--muted)", fontSize: 12 }} tickLine={false} axisLine={{ stroke: "var(--border)" }} />
-          <YAxis domain={[lo, hi]} allowDecimals={false} tickCount={6}tickFormatter={(v: number) => `$${Math.round(v)}`} stroke="var(--muted)" tick={{ fill: "var(--muted)", fontSize: 12 }} tickLine={false} axisLine={false} width={56} />
+          <XAxis dataKey="day" minTickGap={24} stroke="var(--muted)" tick={{ fill: "var(--muted)", fontSize: 12 }} tickLine={false} axisLine={{ stroke: "var(--border)" }} />
+          <YAxis domain={[lo, hi]} allowDecimals={false} tickCount={6} tickFormatter={(v: number) => `$${Math.round(v)}`} stroke="var(--muted)" tick={{ fill: "var(--muted)", fontSize: 12 }} tickLine={false} axisLine={false} width={56} />
           <Tooltip
             contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--fg)" }}
             labelStyle={{ color: "var(--muted)" }}

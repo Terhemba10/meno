@@ -10,6 +10,46 @@ Built for Celo's *Agents Open for Business* hackathon (Self Labs tracks: **Agent
 - Someone who's been saying "I'll book it tomorrow" for two weeks.
 - A busy son flying his mum from Abuja to Dubai: set it once, approve when Meno finds the cheapest night flight in budget.
 
+## Named user story
+
+> Placeholders. They are filled in only after a real booking.
+
+**[NAME]** needed **[TRIP, e.g. Doha → Lagos]** on **[DATES]**. Meno checked the fares **[NUMBER]** times, found **[FARE FOUND]**, and asked first. [NAME] pressed Approve. Booking reference: **[BOOKING REF]**.
+
+## Verify in 1 minute
+
+| What | Proof |
+| --- | --- |
+| ERC-8004 agent #10176 | [Registration transaction](https://celoscan.io/tx/0xc35ddd7e07da36a768bb84f70b28bfa8f1d4dbfac9cc9f25bee5cd25ceb0ddbc) and [registration file](https://meno-sand.vercel.app/agent-registration.json) |
+| Attribution tag | `celo_3b809d9d0629`, in that same transaction |
+| x402 payment 1 | [`0xe0ba…0e1c`](https://celoscan.io/tx/0xe0ba869ef59f468d15cd3f9e192899195c8cb0a9bfa23e972abf364225fa0e1c) |
+| x402 payment 2 | [`0x351e…b226`](https://celoscan.io/tx/0x351ead301fac05b5a7da74d732f1af1814005e1a38adf87216b2b3555c55b226) |
+| x402 payment 3 | [`0x8b58…11fa`](https://celoscan.io/tx/0x8b5804556455b68fa2e53c723319b959045869a57f8fd0b1abfc9849f55911fa) |
+| Agent Vault sign-in log | Two real Booking.com sign-ins from Meno's button, 2 Dec 2026, 19:29 and 20:27 (Riyadh). Shown in Meno's Activity and in the demo. |
+| $40 limit block | Agent Vault refused a $77 hotel with `limit_reached`. Shown in the demo. |
+| Second-user test | [QA report](docs/QA-REPORT.md): another person signed in and connected their own Agent Vault. No payment. |
+| x402 seller endpoint | [`POST /api/x402/fare-check`](https://meno-sand.vercel.app/agents). No sale yet. |
+| Self Agent ID changes the product | [`src/server/seller/seller.ts`](src/server/seller/seller.ts): free checks per person, or refused. Tests: [`tests/seller.test.ts`](tests/seller.test.ts) |
+
+## Meno sells fare checks to other agents
+
+Rules and examples: [/agents](https://meno-sand.vercel.app/agents).
+
+| Caller | Rule |
+| --- | --- |
+| Valid Self Agent ID | 5 free checks a day **per person** (all their agents share them), then 0.03 USD₮ |
+| No Self Agent ID | Always 0.03 USD₮, up to 10 paid requests an hour |
+| Fake, old or reused proof | Refused (401) |
+
+- Payments go to Meno's agent wallet through Celo's x402 facilitator. No fares means no charge.
+- Answers are saved for 15 minutes. Fresh checks from the owner's wallet have a daily cap, 0 by default.
+- The total is fare + bags + seats when the source lists them. If not, Meno says "fees unknown".
+- Payments open once the owner adds an `X402_API_KEY`.
+
+## Book this (built, switched off)
+
+Meno asks first, then Agent Vault fills the saved details and card. The user types the security code in Agent Vault. Meno never goes above the user's max booking price, and presses the final button once at most. Tested with a pretend browser only: no real booking has been made.
+
 ## How judges can test Self Agent ID
 1. Open **https://meno-sand.vercel.app** and sign up with **Continue with Google**.
 2. Go to **My ID**, choose **Passport** (or an EU ID card / Aadhaar), then **Verify with Self**.
