@@ -71,7 +71,7 @@ export function VaultPanel({ connected, accessChosen }: { connected: boolean; ac
       <Steps
         items={[
           "Click Connect. The Agent Vault sign-in page opens in a small window. Sign in there (Meno never sees your password).",
-          <>Agent Vault then shows what Meno may use: turn on your card, your booking.com login and <strong>Pay from the agent wallet</strong>, and save.</>,
+          <>Agent Vault then shows what Meno may use: turn on your card, your Booking.com login and <strong>Pay from the agent wallet</strong>, and save.</>,
           "Close the window. This step turns ✓ by itself.",
         ]}
       />
@@ -89,7 +89,7 @@ export function VaultPanel({ connected, accessChosen }: { connected: boolean; ac
           {(s?.connected ?? connected) && !chosen && (
             <div className="space-y-2 rounded-lg bg-wait-bg p-3 text-sm text-wait-fg">
               <p>
-                Signed in ✓. One more step in Agent Vault: choose what Meno may use. Turn on your card, your booking.com login and <strong>Pay from the agent wallet</strong>,
+                Signed in ✓. One more step in Agent Vault: choose what Meno may use. Turn on your card, your Booking.com login and <strong>Pay from the agent wallet</strong>,
                 then save and close that window.
               </p>
               <Button type="button" variant="secondary" disabled={!s?.accessUrl} onClick={() => s?.accessUrl && popup(s.accessUrl)}>
@@ -140,7 +140,7 @@ export function CardPanel({ cardLabel, limitsConfirmed, connected, tripMax = 120
           </div>
           <div>
             <dt className="font-medium">Require confirmation above: $20</dt>
-            <dd className="text-muted">Every flight then waits for your yes in Agent Vault. Meno can never pay a ticket without you.</dd>
+            <dd className="text-muted">Every flight then waits for your yes in Agent Vault. Meno can never pay for a ticket without you.</dd>
           </div>
           <div>
             <dt className="font-medium">Practice mode: per transaction $40</dt>

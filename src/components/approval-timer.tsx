@@ -34,7 +34,7 @@ export function ApprovalTimer({ deadline, startedAt, sampleNow }: { deadline: st
           left, then Meno re-checks the price
         </span>
       ) : (
-        <span>Time&apos;s up. Re-checking the price before completing.</span>
+        <span>Time&apos;s up. Meno checks the price again first.</span>
       )}
     </p>
   );

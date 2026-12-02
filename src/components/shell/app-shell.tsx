@@ -112,7 +112,7 @@ export function AppShell({
           >
             <Menu aria-hidden className="size-5" />
           </button>
-          <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight">{title}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">{title}</h1>
 
           <ThemeToggle />
           <Link

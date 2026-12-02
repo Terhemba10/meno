@@ -11,7 +11,7 @@ export default async function AgentVaultConnected({ searchParams }: { searchPara
       <p className="text-muted">
         {ok
           ? access === "pending"
-            ? "One more step in Agent Vault: open Connected apps and choose what Meno may use (your card, your booking.com login, and Pay from the agent wallet)."
+            ? "One more step in Agent Vault: open Connected apps and choose what Meno may use (your card, your Booking.com login, and Pay from the agent wallet)."
             : "Meno can now see placeholders for your card, logins and wallet. Never the real details."
           : `Agent Vault said: ${error ?? "unknown error"}. Close this window and try again.`}
       </p>

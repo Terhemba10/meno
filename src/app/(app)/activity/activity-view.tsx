@@ -84,7 +84,7 @@ export function ActivityView({ items, notes, initialTab, timeZone }: { items: It
               ))}
             </ul>
           ) : (
-            <EmptyState icon={Bell} title="No notifications yet" body="Telegram and email alerts are coming soon. Each one will be logged here." />
+            <EmptyState icon={Bell} title="No notifications yet" body="Every Telegram and email alert will be logged here." />
           ),
         },
       ]}

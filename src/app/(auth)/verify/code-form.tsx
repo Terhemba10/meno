@@ -38,7 +38,7 @@ export function CodeForm({ email, next }: { email: string; next: string }) {
 
   return (
     <Card className="p-6 sm:p-8">
-      <h1 className="text-2xl font-semibold tracking-tight">Check your email</h1>
+      <h1 className="text-2xl font-semibold">Check your email</h1>
       <p className="mt-2 text-sm text-muted">
         We sent a 6-digit code to <span className="font-medium text-fg">{email || "your email"}</span>. It works once, for 10 minutes.
       </p>

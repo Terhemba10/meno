@@ -43,7 +43,7 @@ describe("Booking.com sign-in with the emailed code", () => {
     expect((await startSignIn(db, user.id, av)).state).toBe("waiting"); // a second press starts nothing new
     expect(calls.starts).toBe(1);
     expect((await checkSignIn(db, user.id, av)).state).toBe("waiting");
-    expect(await titles(db)).not.toContain("Signed in to booking.com through Agent Vault");
+    expect(await titles(db)).not.toContain("Signed in to Booking.com through Agent Vault");
     set({ state: "signed-in", detail: "" });
     expect((await checkSignIn(db, user.id, av)).state).toBe("signed-in");
     expect((await titles(db)).filter((t) => t.startsWith("Signed in"))).toHaveLength(1);

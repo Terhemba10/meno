@@ -77,7 +77,7 @@ export async function seedSample(db: DB, userId: string) {
   act(-140, { kind: "fare_check_done", title: "Fare check done · LHR → ACC", detail: "Cheapest $742, over your max ($720). Not booked: over budget.", tone: "idle", tripId: t3 });
   act(-90, { kind: "blocked_by_limit", title: "LIMIT HIT → BLOCKED", detail: "ABV → DXB · $640 is over your Agent Vault limit ($40 per transaction). Nothing was paid.", tone: "bad", tripId: t2 });
   act(-12, { kind: "cheapest_found", title: "Cheapest valid fare found", detail: "$1,080 total (incl. bags & fees) · 2 of 4 fares broke a rule", tone: "watch", tripId: t1 });
-  act(-11, { kind: "av_signin", title: "Signed in to booking.com through Agent Vault", detail: "Login “booking” · Meno saw placeholder tokens only", tone: "watch", tripId: t1 });
+  act(-11, { kind: "av_signin", title: "Signed in to Booking.com through Agent Vault", detail: "Login “booking” · Meno saw placeholder tokens only", tone: "watch", tripId: t1 });
   act(-11, { kind: "approval_needed", title: "Approval needed", detail: "DOH → LOS · Qatar Airways QR1405 · $1,080. Confirm payment in Agent Vault (enter CVV).", tone: "wait", tripId: t1 });
 
   const note = (ch: string, pr: string, title: string, status: string, mins: number) =>

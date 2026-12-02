@@ -1,6 +1,7 @@
 import "server-only";
 import { EVENTS, type EventKind } from "@/lib/events";
 import { newId, nowIso, type DB } from "./db";
+import { hideHandles } from "./repo";
 import type { InStatement } from "@libsql/client";
 
 /**
@@ -8,7 +9,7 @@ import type { InStatement } from "@libsql/client";
  * (Phase 5) sends Telegram/email and retries failures. Messages never contain card numbers,
  * passwords, keys or ID details.
  */
-export type Notice = { kind: EventKind; title: string; body: string; link?: string; mock?: boolean };
+export type Notice = { kind: EventKind; title: string; body: string; link?: string; mock?: boolean; approvalId?: string };
 
 export const priorityOf = (kind: EventKind) => EVENTS.find((e) => e.kind === kind)?.priority ?? "important";
 
@@ -18,7 +19,7 @@ export function noticeStmts(userId: string, n: Notice, activityId: string | null
   const row = (channel: "telegram" | "email") => ({
     sql: `INSERT INTO notifications (id, user_id, activity_id, channel, priority, title, status, created_at, mock, payload)
           VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)`,
-    args: [newId("n_"), userId, activityId, channel, p, n.title, at, n.mock ? 1 : 0, JSON.stringify({ kind: n.kind, body: n.body, link: n.link ?? null })],
+    args: [newId("n_"), userId, activityId, channel, p, n.title, at, n.mock ? 1 : 0, JSON.stringify({ kind: n.kind, body: hideHandles(n.body), link: n.link ?? null, approvalId: n.approvalId ?? null })],
   });
   return [row("telegram"), row("email")];
 }

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { db } from "@/server/db";
 import { endSession, requireUser } from "@/server/auth/current";
 import { airportByCode } from "@/server/airports";
@@ -171,6 +172,23 @@ export async function checkFaresNowAction(): Promise<{ ok: boolean; summary: str
   const r = await startRun(await db(), user, { trigger: "manual", budgetMs: 50_000 });
   revalidatePath("/", "layout");
   return { ok: true, summary: r.summary, mode: modeFor(user) };
+}
+
+/** Approve / Decline on the Approvals page (the same one-action approval as in Telegram and email). */
+export async function decideInAppAction(id: string, d: "approve" | "decline"): Promise<string> {
+  const user = await requireUser();
+  const database = await db();
+  const { decide } = await import("@/server/approvals");
+  const r = await decide(database, user.id, String(id), d === "approve" ? "approve" : "decline", "app");
+  revalidatePath("/", "layout");
+  if (r.state === "approved") {
+    after(async () => {
+      const { carryOut } = await import("@/server/agent/carry-out");
+      await carryOut(database, r.approval).catch(() => {});
+    });
+    return "Approved. Meno is doing it now. See Activity for the result.";
+  }
+  return r.state === "declined" ? "Declined. Nothing will be paid." : r.state === "expired" ? "This ran out. Meno will ask again." : "This was already answered.";
 }
 
 /** "Sign in to Booking.com" on Approvals: Meno's own sign-in through Agent Vault (no card, no payment). */

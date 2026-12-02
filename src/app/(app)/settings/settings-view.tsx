@@ -26,6 +26,7 @@ export type SettingsUser = {
   send_everything: boolean;
   llm_provider: string;
   telegram: boolean;
+  ask_before_check: boolean;
 };
 
 const CURRENCIES = ["USD", "QAR", "NGN", "GBP", "EUR", "AED", "GHS", "KES", "ZAR", "INR", "CAD"];
@@ -59,6 +60,7 @@ export function SettingsView({
   const [perEvent, setPerEvent] = useState<Record<string, { telegram: boolean; email: boolean }>>(() =>
     Object.fromEntries(EVENTS.map((e) => [e.kind, prefs[e.kind] ?? { telegram: true, email: true }])),
   );
+  const [askFirst, setAskFirst] = useState(user.ask_before_check);
   const [paused, setPaused] = useState(user.paused);
   const [pausing, startPause] = useTransition();
   const [tested, setTested] = useState("");
@@ -133,7 +135,7 @@ export function SettingsView({
             </div>
           ) : (
             <p className="rounded-lg bg-wait-bg p-3 text-sm text-wait-fg">
-              Telegram isn&apos;t connected yet. <Link href="/get-started?step=telegram" className="font-medium underline">Connect Telegram</Link> for instant alerts with an Approve button.
+              Telegram isn&apos;t connected yet. <Link href="/get-started?step=telegram" className="font-medium underline">Connect Telegram</Link> for instant alerts.
             </p>
           )}
           <div className="flex items-center justify-between gap-4 rounded-lg bg-surface-2 p-3">
@@ -202,7 +204,7 @@ export function SettingsView({
               {groups.map((g) => (
                 <tbody key={g}>
                   <tr>
-                    <th colSpan={4} className="pb-1 pt-4 text-left text-xs font-semibold uppercase tracking-wide text-muted">
+                    <th colSpan={4} className="pb-1 pt-4 text-left text-xs font-semibold uppercase text-muted">
                       {g}
                     </th>
                   </tr>
@@ -254,6 +256,21 @@ export function SettingsView({
             </Select>
           </Field>
         </div>
+        <div className="mt-4 flex items-center justify-between gap-4 rounded-lg bg-surface-2 p-3">
+          <label htmlFor="askfirst" className="text-sm">
+            <span className="block font-medium">Ask me before each fare check</span>
+            <span className="text-muted">Meno sends Approve and Decline buttons on Telegram and by email. One approval pays for one check (0.023 USD₮).</span>
+          </label>
+          <Switch
+            id="askfirst"
+            checked={askFirst}
+            onChange={(v) => {
+              setAskFirst(v);
+              s.save({ ask_before_check: v });
+            }}
+            label="Ask me before each fare check"
+          />
+        </div>
       </Card>
 
       <Card>
@@ -277,7 +294,7 @@ export function SettingsView({
                   Connected
                 </Badge>
               ) : (
-                <Badge tone="idle">Not connected yet (coming soon)</Badge>
+                <Badge tone="idle">Not connected yet</Badge>
               )}
             </dd>
           </div>
@@ -291,7 +308,7 @@ export function SettingsView({
                   </Badge>
                   <p className="flex flex-wrap gap-x-3 text-sm">
                     <a href={`https://celoscan.io/tx/${ERC8004_REGISTER_TX}`} target="_blank" rel="noreferrer" className="text-accent underline">
-                      Registration tx on Celoscan
+                      Registration on Celoscan
                     </a>
                     <a href="/agent-registration.json" target="_blank" rel="noreferrer" className="text-accent underline">
                       Registration file

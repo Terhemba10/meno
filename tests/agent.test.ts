@@ -111,7 +111,7 @@ describe("agent loop (fixed steps, recorded Agent Vault)", () => {
     const { db, user } = await setup();
     const t = await createTrip(db, user.id, tripIn());
     await go(db, user, fares(fare({ departLocal: "2027-12-18T09:00" })));
-    expect(await one(db, "SELECT id FROM activity WHERE detail LIKE '%none passes your rules%'")).not.toBeNull();
+    expect(await one(db, "SELECT id FROM activity WHERE detail LIKE '%none fit your rules%'")).not.toBeNull();
     expect((await one<{ max_price: number }>(db, "SELECT max_price FROM trips WHERE id = ?", [t.id]))!.max_price).toBe(1200);
   });
 
@@ -281,6 +281,29 @@ describe("real-run guards (live mode, no network)", () => {
     expect(await one(db, "SELECT id FROM fare_checks")).toBeNull();
     expect(await one(db, "SELECT id FROM activity WHERE kind = 'approval_denied'")).not.toBeNull();
     expect((await one<{ value: string }>(db, "SELECT value FROM app_kv WHERE key = 'live:x402:allowance'"))!.value).toBe("1");
+  });
+
+  it("\"Ask me before each fare check\": nothing paid without a yes, one yes pays once, an unpaid try keeps the yes", async () => {
+    const { decide, openApprovals } = await import("@/server/approvals");
+    const { db, user } = await setup();
+    await createTrip(db, user.id, tripIn());
+    await run(db, "UPDATE users SET av_wallet_handle = 'av_wallet_x', ask_before_check = 1 WHERE id = ?", [user.id]);
+    await run(db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('live:x402:allowance', '5', ?)", [new Date().toISOString()]);
+    let paid = 0, refuse = true;
+    const liveAv = { ...av(user), mode: "live" as const, payRequest: async () => (refuse ? { status: 400, body: {}, amount: 0, token: "USDT", txHash: null } : (paid++, { status: 200, body: [], amount: 0.023, token: "USDT", txHash: "0xabc" })) };
+    const go2 = async () => startRun(db, await fresh(db, user.id), { trigger: "test", mode: "live", llm: null, rates: RATES, av: liveAv });
+    await go2();
+    await go2();
+    const asks = await openApprovals(db, user.id);
+    expect(asks).toHaveLength(1);
+    expect(paid).toBe(0);
+    await decide(db, user.id, asks[0].id, "approve", "telegram");
+    await go2(); // refused before payment: the yes is kept
+    refuse = false;
+    await go2();
+    await go2();
+    expect(paid).toBe(1);
+    expect((await one<{ value: string }>(db, "SELECT value FROM app_kv WHERE key = 'live:x402:allowance'"))!.value).toBe("5"); // the owner's separate allowance is untouched
   });
 
   it("live mode with fills off stops before the sign-in (nothing filled, no false alert)", async () => {

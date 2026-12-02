@@ -21,7 +21,11 @@ export type ActivityInput = {
   reference?: string | null; tripId?: string | null; bookingId?: string | null; sample?: boolean; at?: string;
 };
 
+/** Agent Vault session and wait handles are never shown or sent. */
+export const hideHandles = (s: string) => s.replace(/\b[sw]_[0-9a-f]{16,}\b/g, "[hidden]");
+
 export function activityStmt(userId: string, a: ActivityInput): InStatement {
+  a = { ...a, title: hideHandles(a.title), ...(a.detail ? { detail: hideHandles(a.detail) } : {}) };
   return {
     sql: `INSERT INTO activity (id, user_id, at, kind, title, detail, tone, tx_hash, amount_usdt, reference, trip_id, booking_id, sample)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -249,6 +253,7 @@ const SETTINGS: Record<string, (v: unknown) => unknown> = {
   send_everything: bool,
   llm_provider: (v) => (v === "gemini" || v === "anthropic" ? v : undefined),
   only_book_verified: bool,
+  ask_before_check: bool,
   wallet_address: (v) => (v === null || v === "" ? null : typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v.trim()) ? v.trim() : undefined),
   av_limits_confirmed: bool,
   av_limit_per_tx: money,

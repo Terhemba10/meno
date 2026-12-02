@@ -9,7 +9,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
  *
  * HARD SAFETY SWITCHES (both off by default, including in production):
  *  - LIVE_X402=1              allows a real paid pay_request (x402 on Celo)
- *  - LIVE_AGENTVAULT_SIGNIN=1 allows the real booking.com sign-in (fill_login only)
+ *  - LIVE_AGENTVAULT_SIGNIN=1 allows the real Booking.com sign-in (fill_login only)
  *  - LIVE_AGENTVAULT_FILLS=1  allows a real fill_checkout (card) on real sites
  * With a switch off, the real client refuses the call; the app uses the recorded client instead.
  */
@@ -249,8 +249,9 @@ export function liveAgentVault(accessToken: string): AgentVault {
       if (!session) throw new Error("Agent Vault could not open Booking.com. Try again in a minute.");
       const bad = (detail: string) => ({ session, ok: false, detail });
       const user = a.login.tokens.email ?? a.login.tokens.username;
+      await callTool(accessToken, "wait_for_selector", { session, selector: "#username", state: "visible", timeout: 10_000 }, { keepErrors: true });
       const filled = await callTool(accessToken, "fill_login", { session, usernameSelector: "#username", usernameToken: user }, { keepErrors: true });
-      if (!/status=ok/.test(filled.text)) return bad(filled.text.split("\n")[0].slice(0, 200));
+      if (!/status=ok/.test(filled.text)) return bad("Agent Vault couldn't fill the Booking.com email box. Try again in a minute.");
       // Enter in the email box, never a "submit" button: the same selector pays on other pages
       await callTool(accessToken, "press", { session, selector: "#username", key: "Enter" }, { keepErrors: true });
       for (let i = 0; i < 5; i++) {
@@ -279,7 +280,7 @@ export function liveAgentVault(accessToken: string): AgentVault {
       if (s.status === "pending") return { state: "waiting", detail: "" };
       if (/in time|timeout|expired/i.test(r.text)) return { state: "expired", detail: "" };
       if (outcome === "solved" || outcome === "completed") return (await signedIn(session)) ? { state: "signed-in", detail: "" } : { state: "failed", detail: "The code was entered, but Booking.com is not signed in." };
-      return { state: "failed", detail: r.text.split("\n")[0].slice(0, 200) };
+      return { state: "failed", detail: "The Booking.com code step didn't finish in Agent Vault. Try again." };
     },
     async checkout(a) {
       if (!fillsAllowed()) throw new Error("Real Agent Vault card fills are switched off (LIVE_AGENTVAULT_FILLS). Owner approval required.");

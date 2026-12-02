@@ -5,8 +5,10 @@ import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
 import { listBookings } from "@/server/repo";
 import { dateOnly, money, timeOnly } from "@/lib/format";
-import { AGENT_VAULT_DASHBOARD } from "@/lib/setup-steps";
+import { AGENT_VAULT_APPROVALS, WHY_AGENT_VAULT } from "@/lib/setup-steps";
 import { MockAnswer } from "./mock-answer";
+import { AskCards } from "./ask-cards";
+import { openApprovals } from "@/server/approvals";
 import { BookingSignIn } from "./booking-signin";
 import { signInAllowed, signInView } from "@/server/agent/signin";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -20,15 +22,17 @@ export default async function ApprovalsPage() {
   const d = await db();
   const pending = await listBookings(d, user.id, "approval");
   const signIn = await signInView(d, user.id);
+  const asks = await openApprovals(d, user.id);
   return (
     <div>
       <LiveRefresh />
       <PageIntro>Meno prepared these up to the payment step. Approving in Agent Vault is the payment. Meno never sees your card.</PageIntro>
 
+      <AskCards items={asks.map((a) => ({ id: a.id, title: a.title, body: a.body, expires: timeOnly(a.expires_at, user.timezone) }))} />
       <BookingSignIn initial={signIn} enabled={signInAllowed() && !!user.av_access_token_enc} />
 
-      {pending.length === 0 ? (
-        <EmptyState icon={CheckCircle2} title="Nothing to approve" body="When Meno finds a fare that fits, it'll appear here and on Telegram right away." />
+      {pending.length === 0 && asks.length > 0 ? null : pending.length === 0 ? (
+        <EmptyState icon={CheckCircle2} title="Nothing to approve" body="When Meno finds a fare that fits, it appears here and on Telegram right away." />
       ) : (
         <ul className="space-y-4">
           {pending.map((b) => (
@@ -64,14 +68,14 @@ export default async function ApprovalsPage() {
                 </p>
                 <div className="mt-3">{b.approval_deadline && <ApprovalTimer deadline={b.approval_deadline} startedAt={b.prepared_at} />}</div>
                 <a
-                  href={AGENT_VAULT_DASHBOARD}
+                  href={AGENT_VAULT_APPROVALS}
                   target="_blank"
                   rel="noreferrer"
                   className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 text-base font-semibold text-accent-fg hover:bg-accent-hover"
                 >
-                  <ShieldCheck aria-hidden className="size-5" /> Approve in Agent Vault <ExternalLink aria-hidden className="size-4" />
+                  <ShieldCheck aria-hidden className="size-5" /> Open approval in Agent Vault <ExternalLink aria-hidden className="size-4" />
                 </a>
-                <p className="mt-2 text-center text-sm text-muted">You can deny it there too. If you deny it, Meno stops and books nothing.</p>
+                <p className="mt-2 text-center text-sm text-muted">{WHY_AGENT_VAULT} You can deny it there too; then Meno books nothing.</p>
                 {(b as typeof b & { mock?: number }).mock ? <MockAnswer bookingId={b.id} /> : null}
               </Card>
             </li>

@@ -3,7 +3,8 @@ import { all, one, run, type DB } from "./db";
 import type { UserRow } from "./auth/sessions";
 import { alertEmail, sendEmail, summaryEmail, type Mail, type SendResult } from "./email";
 import { escapeHtml, sendTelegram, type TgButton } from "./telegram";
-import { AGENT_VAULT_DASHBOARD } from "@/lib/setup-steps";
+import { approvalById, decisionUrl } from "./approvals";
+import { AGENT_VAULT_APPROVALS, WHY_AGENT_VAULT } from "@/lib/setup-steps";
 
 /**
  * Sends queued notifications.
@@ -20,7 +21,7 @@ type Row = {
   id: string; user_id: string; channel: "telegram" | "email"; priority: "important" | "routine"; title: string; status: string;
   attempts: number; created_at: string; payload: string | null; mock: number;
 };
-type Payload = { kind: string; body: string; link: string | null };
+type Payload = { kind: string; body: string; link: string | null; approvalId?: string | null };
 
 export type Senders = {
   telegram: (chatId: string, html: string, opts: { silent?: boolean; buttons?: TgButton[][] }) => Promise<{ ok: boolean; status: number; description?: string; retryAfter?: number }>;
@@ -31,14 +32,22 @@ export const realSenders: Senders = { telegram: sendTelegram, email: sendEmail, 
 
 function telegramHtml(r: Row, p: Payload, tz: string) {
   const when = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz }).format(new Date(r.created_at));
-  return `<b>${escapeHtml(r.title)}</b>\n${escapeHtml(p.body)}\n<i>${escapeHtml(when)}</i>`;
+  return `<b>${escapeHtml(r.title)}</b>\n${escapeHtml(p.body)}${inAgentVault(p) ? `\n${WHY_AGENT_VAULT}` : ""}\n<i>${escapeHtml(when)}</i>`;
 }
 
+/** Agent Vault's own approvals (card, security code, new seller, sign-in code): Meno can only send the owner there. */
+const inAgentVault = (p: Payload) => (p.kind === "approval_needed" || p.kind === "price_changed") && !p.approvalId;
+
 function buttons(p: Payload, appUrl: string): TgButton[][] {
+  const pause = { text: "⏸ Pause Meno", callback_data: "pause" };
+  if (p.approvalId)
+    return [
+      [{ text: "✅ Approve once", callback_data: `ap:${p.approvalId}:y` }, { text: "✖ Decline", callback_data: `ap:${p.approvalId}:n` }],
+      [{ text: "Open in Meno", url: `${appUrl}/approvals` }, pause],
+    ];
   const rows: TgButton[][] = [];
-  if ((p.kind === "approval_needed" || p.kind === "price_changed") && !p.link?.startsWith("https://app.agentvault.io")) rows.push([{ text: "✅ Approve in Agent Vault", url: AGENT_VAULT_DASHBOARD }]);
-  const inVault = !!p.link?.startsWith("https://app.agentvault.io");
-  rows.push([{ text: inVault ? "Open Agent Vault" : "Open in Meno", url: p.link ?? `${appUrl}/activity` }, { text: "⏸ Pause Meno", callback_data: "pause" }]);
+  if (inAgentVault(p)) rows.push([{ text: "Open approval in Agent Vault", url: AGENT_VAULT_APPROVALS }]);
+  rows.push([{ text: "Open in Meno", url: inAgentVault(p) ? `${appUrl}/approvals` : (p.link ?? `${appUrl}/activity`) }, pause]);
   return rows;
 }
 
@@ -127,7 +136,10 @@ export async function dispatch(db: DB, opts: { userId?: string; limit?: number; 
       result.failed++;
       continue;
     }
-    const mail = alertEmail({ title: r.title, body: p.body, link: p.link, at: r.created_at, timeZone: u.timezone, important: r.priority === "important" });
+    // signed links are made here, right before sending: they are never stored
+    const ask = p.approvalId ? await approvalById(db, p.approvalId) : null;
+    const open = ask?.status === "pending" && Date.parse(ask.expires_at) > Date.now() ? ask : null;
+    const mail = alertEmail({ title: r.title, body: inAgentVault(p) ? `${p.body} ${WHY_AGENT_VAULT}` : p.body, link: inAgentVault(p) ? AGENT_VAULT_APPROVALS : p.approvalId && !open ? `${appUrl}/approvals` : p.link, decide: open ? { approve: decisionUrl(appUrl, open, "approve"), decline: decisionUrl(appUrl, open, "decline") } : undefined, at: r.created_at, timeZone: u.timezone, important: r.priority === "important" });
     const res = await s.email({ to: u.email, ...mail });
     if (res.ok) {
       await setStatus(db, r.id, "sent");

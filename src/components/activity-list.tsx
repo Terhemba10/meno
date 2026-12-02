@@ -57,7 +57,7 @@ export function ActivityList({ items, timeZone = "UTC" }: { items: ActivityView[
                 </time>
                 {a.sample ? <Badge tone="idle">Sample data</Badge> : null}
               </div>
-              {a.detail && <p className="text-sm text-muted">{a.detail}</p>}
+              {a.detail && <p className="text-sm text-muted [overflow-wrap:anywhere]">{a.detail}</p>}
               {(a.tx_hash || a.reference) && (
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">
                   {a.tx_hash && !a.sample && (

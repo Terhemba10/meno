@@ -15,5 +15,8 @@ export const SETUP_STEPS: { key: StepKey; label: string; short: string; icon: Lu
 ];
 
 export const AGENT_VAULT_DASHBOARD = "https://app.agentvault.io/dashboard";
+/** where Agent Vault's own approvals are answered */
+export const AGENT_VAULT_APPROVALS = "https://app.agentvault.io/dashboard/activity";
+export const WHY_AGENT_VAULT = "Only Agent Vault can approve this, because it holds your card, wallet and logins.";
 export const USDT_FAUCET = "https://app.faucetdrops.io/faucet/celo-agentic-hackathons-usdt-c654";
 export const USDT_FAUCET_CODE = "QXO4ND";

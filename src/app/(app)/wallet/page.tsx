@@ -40,7 +40,7 @@ export default async function WalletPage() {
       <Card>
         <CardHeader title="x402 payments" sub="One payment per live fare check, each with its Celo transaction" />
         {payments.length === 0 ? (
-          <p className="text-sm text-muted">No x402 payments yet. Live fare checks are coming soon.</p>
+          <p className="text-sm text-muted">No x402 payments yet. Each live fare check will show up here.</p>
         ) : (
           <ul className="divide-y divide-border">
             {payments.map((p) => (

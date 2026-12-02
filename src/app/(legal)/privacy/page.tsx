@@ -30,6 +30,9 @@ export default function PrivacyPage() {
           <strong>Your public wallet address</strong>, if you add it, so we can show its balance. It&apos;s a public address, not a key.
         </li>
         <li>
+          <strong>Your two-factor sign-in key</strong>, if you turn it on, stored encrypted. Backup codes are stored only as hashes.
+        </li>
+        <li>
           <strong>Your Telegram chat ID</strong>, if you connect Telegram, so we can send you alerts there.
         </li>
       </UL>

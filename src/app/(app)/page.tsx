@@ -88,14 +88,14 @@ export default async function OverviewPage() {
         <Card className="xl:col-span-2">
           <CardHeader
             title="Best fare per trip"
-            sub="Cheapest valid fare by total price (with bags and fees) against your range"
+            sub="The cheapest valid fare by total price, against your budget"
             action={trips.length ? <Link href="/fare-watch" className="text-sm font-medium text-accent hover:underline">Fare watch</Link> : undefined}
           />
           {trips.length === 0 ? (
             <EmptyState
               icon={Plane}
               title="No trips yet. Create your first."
-              body="Set the route, dates and budget once. Meno watches the fares and pings you the moment the cheapest one fits."
+              body="Set the route, dates and budget once. Meno watches the fares and alerts you the moment the cheapest one fits."
               action={<LinkButton href="/trips/new">Create a trip</LinkButton>}
             />
           ) : (

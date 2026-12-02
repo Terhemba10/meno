@@ -18,7 +18,7 @@ export default async function FareWatchPage() {
 
   return (
     <div className="space-y-6">
-      <PageIntro>The cheapest valid fare per check, by total price with bags and fees. The dashed lines are your budget (USD).</PageIntro>
+      <PageIntro>The cheapest valid fare per check, by total price. The dashed lines are your budget (USD).</PageIntro>
       {trips.map((t, i) => {
         const { history, fares } = data[i];
         const cheapestValid = fares.find((f) => f.valid);

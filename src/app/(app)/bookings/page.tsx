@@ -11,7 +11,7 @@ export const metadata = { title: "Bookings" };
 
 const TABS: { key: BookingRow["status"]; label: string; empty: string }[] = [
   { key: "prepared", label: "Prepared", empty: "Nothing prepared. Meno prepares a booking when a fare fits your rules." },
-  { key: "approval", label: "Waiting approval", empty: "Nothing is waiting for you." },
+  { key: "approval", label: "Waiting for approval", empty: "Nothing is waiting for you." },
   { key: "approved", label: "Approved", empty: "No approved bookings in progress." },
   { key: "booked", label: "Booked", empty: "No tickets booked yet." },
   { key: "blocked", label: "Blocked", empty: "Nothing blocked. Agent Vault blocks a payment that's over your limit." },

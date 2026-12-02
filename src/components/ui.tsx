@@ -138,7 +138,7 @@ export function Stat({ label, value, hint, tone }: { label: string; value: React
   return (
     <div className="min-w-0">
       <p className="text-sm text-muted">{label}</p>
-      <p className={clsx("text-2xl font-semibold tracking-tight", tone === "bad" && "text-bad-fg", tone === "ok" && "text-ok-fg", tone === "wait" && "text-wait-fg")}>
+      <p className={clsx("text-2xl font-semibold", tone === "bad" && "text-bad-fg", tone === "ok" && "text-ok-fg", tone === "wait" && "text-wait-fg")}>
         {value}
       </p>
       {hint && <p className="text-sm text-muted">{hint}</p>}

@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 
 export function H1({ children }: { children: ReactNode }) {
-  return <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{children}</h1>;
+  return <h1 className="text-2xl font-semibold sm:text-3xl">{children}</h1>;
 }
 export function Updated() {
-  return <p className="mt-2 text-sm text-muted">Last updated 28 November 2026</p>;
+  return <p className="mt-2 text-sm text-muted">Last updated 2 December 2026</p>;
 }
 export function H2({ children }: { children: ReactNode }) {
   return <h2 className="mt-8 text-lg font-semibold">{children}</h2>;

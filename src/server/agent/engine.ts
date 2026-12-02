@@ -11,7 +11,8 @@ import { capAllows, convert, evaluateFare, namesMatch, pickCheapest, round2, typ
 import { liveSearch, mockSearch, nextSearchDate, normalizeFares, type LiveOutcome } from "./fares";
 import type { AgentVault, CatalogCard } from "./agentvault";
 import { isBookingCom } from "./av-oauth";
-import { checkSignIn, signInAllowed, startSignIn } from "./signin";
+import { checkSignIn, signInAllowed, type PreparedBooking } from "./signin";
+import { askApproval, recentlyDeclined, returnApproval, takeApproval } from "../approvals";
 import type { Llm, Msg, ToolSpec } from "./llm";
 
 /**
@@ -50,7 +51,7 @@ const appLink = (ctx: RunContext, path: string) => `${ctx.appUrl.replace(/\/$/, 
 
 /** Writes one activity row and queues its notifications in a single transaction. */
 /** A fare-data payment still open in Agent Vault (app_kv "x402:pending:<userId>"): collected before any new paid call. */
-type OpenPayment = { tripId: string; date: string; key: string; wait: string | null; idempotencyKey: string | null; at: string; expiresAt: string | null };
+type OpenPayment = { tripId: string; date: string; key: string; wait: string | null; idempotencyKey: string | null; at: string; expiresAt: string | null; approvalId?: string | null };
 
 async function record(ctx: RunContext, a: ActivityInput & { kind: EventKind }, notice?: Omit<Notice, "kind" | "mock">) {
   const act = activityStmt(ctx.user.id, { ...a, title: M(ctx) + a.title });
@@ -154,20 +155,32 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
           const handle = ctx.user.av_wallet_handle ?? (await ctx.av.catalog()).wallets[0]?.card;
           if (!handle) return { error: "No Agent Vault wallet available to pay for fare data." };
           const pendKey = `x402:pending:${ctx.user.id}`;
-          const giveBack = () => run(ctx.db, "UPDATE app_kv SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT), updated_at = ? WHERE key = 'live:x402:allowance'", [nowIso()]);
+          let approvalId: string | null = null;
+          const giveBack = () => (approvalId ? returnApproval(ctx.db, approvalId) : run(ctx.db, "UPDATE app_kv SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT), updated_at = ? WHERE key = 'live:x402:allowance'", [nowIso()]));
           const budgetMs = Math.max(0, ctx.deadline - Date.now() - 8_000);
           const open = await one<{ value: string }>(ctx.db, "SELECT value FROM app_kv WHERE key = ?", [pendKey]);
           let out: LiveOutcome;
           if (open) {
             // a fare-data payment is still open in Agent Vault (waiting for the owner): collect it, never start a second one
             const p = JSON.parse(open.value) as OpenPayment;
+            approvalId = p.approvalId ?? null;
             if (p.tripId !== t.id) return { error: "A fare-data payment for another trip is waiting for approval in Agent Vault. Meno collects it first." };
             date = p.date;
             q = { ...q, date: p.date };
             out = await liveSearch(ctx.av, handle, q, p.key, { budgetMs, resume: { wait: p.wait, resumeKey: p.idempotencyKey } });
           } else {
+            if (ctx.user.ask_before_check) {
+              // this user approves every paid check themselves (Telegram, email or Approvals): one yes, one payment
+              const ap = await takeApproval(ctx.db, ctx.user.id, "fare_check", t.id);
+              if (!ap) {
+                if (await recentlyDeclined(ctx.db, ctx.user.id, "fare_check", t.id)) return { error: "The owner declined this fare check. Nothing paid." };
+                await askApproval(ctx.db, ctx.user.id, { kind: "fare_check", tripId: t.id, title: `Check fares ${t.from_code} → ${t.to_code}?`, body: `One live fare check for ${t.name || "your trip"} costs ${FLIGHTS_X402_PRICE} USD₮ from your Agent Vault wallet. Nothing is paid until you approve.` });
+                return { error: "Waiting for the owner to approve this fare check. Nothing paid." };
+              }
+              approvalId = ap.id;
+            }
             // owner-approved allowance of real x402 calls (app_kv "live:x402:allowance"); one is used atomically per paid call
-            const took = await run(ctx.db, "UPDATE app_kv SET value = CAST(CAST(value AS INTEGER) - 1 AS TEXT), updated_at = ? WHERE key = 'live:x402:allowance' AND CAST(value AS INTEGER) > 0", [nowIso()]);
+            const took = approvalId ? { changes: 1 } : await run(ctx.db, "UPDATE app_kv SET value = CAST(CAST(value AS INTEGER) - 1 AS TEXT), updated_at = ? WHERE key = 'live:x402:allowance' AND CAST(value AS INTEGER) > 0", [nowIso()]);
             if (took.changes !== 1) return { error: "No approved real x402 calls left. The owner approves each real fare check." };
             try {
               out = await liveSearch(ctx.av, handle, q, `${t.id}:${date}:${ctx.runId}`, { budgetMs });
@@ -183,7 +196,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
           ]);
           const route = `${t.from_code} → ${t.to_code}`;
           if (out.kind === "pending") {
-            const p: OpenPayment = { tripId: t.id, date, key: open ? (JSON.parse(open.value) as OpenPayment).key : `${t.id}:${date}:${ctx.runId}`, wait: out.pending.wait, idempotencyKey: out.pending.idempotencyKey, at: open ? (JSON.parse(open.value) as OpenPayment).at : nowIso(), expiresAt: out.pending.expiresAt };
+            const p: OpenPayment = { tripId: t.id, date, key: open ? (JSON.parse(open.value) as OpenPayment).key : `${t.id}:${date}:${ctx.runId}`, wait: out.pending.wait, idempotencyKey: out.pending.idempotencyKey, at: open ? (JSON.parse(open.value) as OpenPayment).at : nowIso(), expiresAt: out.pending.expiresAt, approvalId };
             await run(ctx.db, "INSERT INTO app_kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", [pendKey, JSON.stringify(p), nowIso()]);
             if (!open) {
               const who = out.pending.site ? ` to ${out.pending.site}` : "";
@@ -211,7 +224,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
             // never retried with a new request: it could pay twice. Kept only if Agent Vault gave a key to re-check it.
             if (out.pending?.idempotencyKey) {
               const prev = open ? (JSON.parse(open.value) as OpenPayment) : null;
-              const p: OpenPayment = { tripId: t.id, date, key: prev?.key ?? `${t.id}:${date}:${ctx.runId}`, wait: null, idempotencyKey: out.pending.idempotencyKey, at: prev?.at ?? nowIso(), expiresAt: null };
+              const p: OpenPayment = { tripId: t.id, date, key: prev?.key ?? `${t.id}:${date}:${ctx.runId}`, wait: null, idempotencyKey: out.pending.idempotencyKey, at: prev?.at ?? nowIso(), expiresAt: null, approvalId };
               await run(ctx.db, "INSERT INTO app_kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", [pendKey, JSON.stringify(p), nowIso()]);
             } else await run(ctx.db, "DELETE FROM app_kv WHERE key = ?", [pendKey]);
             await record(
@@ -331,9 +344,9 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       st.pick = pick;
       const route = `${t.from_code} → ${t.to_code}`;
       if (!pick) {
-        await record(ctx, { kind: "fare_check_done", title: `Fare check done · ${route}`, detail: `${st.fares.length} fares, none passes your rules. Meno keeps watching and won't change your budget.`, tone: "idle", tripId: t.id }, {
+        await record(ctx, { kind: "fare_check_done", title: `Fare check done · ${route}`, detail: `${st.fares.length} fares, none fit your rules. Meno keeps watching and won't change your budget.`, tone: "idle", tripId: t.id }, {
           title: `No fare fits yet · ${route}`,
-          body: `${st.fares.length} fares found for ${st.date}, none passes your rules. Meno keeps watching.`,
+          body: `${st.fares.length} fares found for ${st.date}, none fit your rules. Meno keeps watching.`,
           link: appLink(ctx, "/fare-watch"),
         });
         return { result: "no-valid-fare", message: "No fare passes the rules. Report it; never change the budget." };
@@ -423,29 +436,26 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
         return { booking_id: open.id, status: open.status, note: "A booking for this trip is already open." };
       }
       if (ctx.mode === "live") {
-        // a scheduled run never starts a sign-in: Booking.com would email the owner a code each time
-        if (ctx.trigger === "cron") return { skipped: true, reason: "Sign-in waits for the owner. Stop here for this trip." };
-        // real sign-in: Booking.com may email a code; the owner types it in Agent Vault and Meno continues by itself
+        // the sign-in is the owner's decision: one yes (Telegram, email or Approvals) starts it once
+        if (await recentlyDeclined(ctx.db, ctx.user.id, "booking", t.id)) return { skipped: true, reason: "The owner declined this booking. Stop here for this trip." };
         const p = st.pick.fare;
         const c0 = (await ctx.av.catalog("https://www.booking.com")).cards[0];
-        const v = await startSignIn(ctx.db, ctx.user.id, ctx.av, {
+        const prepared: PreparedBooking = {
           id: newId("b_"), tripId: t.id, route: `${t.from_code} → ${t.to_code}`, airline: p.airline, flight: p.flight, depart: p.departUtc, tz: t.from_tz,
           totalUsd: convert(st.pick.total, t.currency, "USD", ctx.rates), cardLabel: c0 ? cardLabel(c0) : null, mock: false,
-        });
-        if (v.state === "waiting" || v.state === "starting") return { skipped: true, reason: "Waiting for the owner to enter the Booking.com code in Agent Vault. Meno continues by itself. Stop here for this trip." };
-        if (v.state !== "signed-in") return { error: v.message };
-        // the payment page is a separate, owner-approved step
-        return { skipped: true, reason: "Signed in to booking.com. The payment step waits for the owner's go. Stop here for this trip." };
+        };
+        await askApproval(ctx.db, ctx.user.id, { kind: "booking", tripId: t.id, title: `Start booking ${prepared.route} · ${money(prepared.totalUsd)}?`, body: `${p.airline} ${p.flight}, ${p.departLocal.replace("T", " ")} local. Approve lets Meno sign in to Booking.com through Agent Vault. No card is used.`, payload: prepared });
+        return { skipped: true, reason: "Waiting for the owner to approve this booking step. Stop here for this trip." };
       }
       const cat = await ctx.av.catalog("https://www.booking.com");
       const login = cat.logins.find((l) => isBookingCom(l.website));
       if (!login) {
-        await record(ctx, { kind: "error_signin_failed", title: "Sign-in failed: no booking.com login", detail: "Save your booking.com login in Agent Vault (Vault → Logins).", tone: "bad", tripId: t.id }, {
-          title: "Sign-in failed: no booking.com login",
+        await record(ctx, { kind: "error_signin_failed", title: "Sign-in failed: no Booking.com login", detail: "Save your Booking.com login in Agent Vault (Vault → Logins).", tone: "bad", tripId: t.id }, {
+          title: "Sign-in failed: no Booking.com login",
           body: "Meno couldn't find a booking.com login in your Agent Vault. Add it in Agent Vault → Vault → Logins.",
           link: appLink(ctx, "/get-started?step=login"),
         });
-        return { error: "No booking.com login in Agent Vault." };
+        return { error: "No Booking.com login in Agent Vault." };
       }
       let session: string;
       try {
@@ -453,11 +463,11 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
         if (!r.ok) throw new Error(r.detail);
         session = r.session;
       } catch (e) {
-        await record(ctx, { kind: "error_signin_failed", title: "Sign-in failed · booking.com", detail: (e as Error).message, tone: "bad", tripId: t.id }, { title: "Sign-in failed · booking.com", body: (e as Error).message, link: appLink(ctx, "/activity") });
+        await record(ctx, { kind: "error_signin_failed", title: "Sign-in failed · Booking.com", detail: (e as Error).message, tone: "bad", tripId: t.id }, { title: "Sign-in failed · Booking.com", body: (e as Error).message, link: appLink(ctx, "/activity") });
         return { error: (e as Error).message };
       }
-      await record(ctx, { kind: "av_signin", title: "Signed in to booking.com through Agent Vault", detail: `Login “${login.label}” · Meno saw placeholder tokens only`, tone: "watch", tripId: t.id }, {
-        title: "Signed in to booking.com via Agent Vault",
+      await record(ctx, { kind: "av_signin", title: "Signed in to Booking.com through Agent Vault", detail: `Login “${login.label}” · Meno saw placeholder tokens only`, tone: "watch", tripId: t.id }, {
+        title: "Signed in to Booking.com via Agent Vault",
         body: `Meno signed in with your saved login “${login.label}”. It only ever sees placeholder tokens.`,
         link: appLink(ctx, "/activity"),
       });

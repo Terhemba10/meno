@@ -37,15 +37,15 @@ async function saveBooking(db: DB, userId: string, b: PreparedBooking, session: 
     db,
     `INSERT INTO bookings (id, user_id, trip_id, route, airline, flight, depart, tz, total_usd, status, site, card_label, reason, prepared_at, updated_at, mock, av_session)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'prepared', 'booking.com', ?, ?, ?, ?, ?, ?)`,
-    [b.id, userId, b.tripId, b.route, b.airline, b.flight, b.depart, b.tz, b.totalUsd, b.cardLabel, b.mock ? "Prepared up to the payment step (no fare hold offered)" : "Signed in to booking.com. The payment page is not open yet.", now(), now(), b.mock ? 1 : 0, session],
+    [b.id, userId, b.tripId, b.route, b.airline, b.flight, b.depart, b.tz, b.totalUsd, b.cardLabel, b.mock ? "Prepared up to the payment step (no fare hold offered)" : "Signed in to Booking.com. The payment page is not open yet.", now(), now(), b.mock ? 1 : 0, session],
   );
 }
 async function succeeded(db: DB, userId: string, av: AgentVault, o: Pick<Open, "session" | "label" | "booking">, codeEntered: boolean) {
   if (o.booking) await saveBooking(db, userId, o.booking, o.session);
   else await av.close(o.session);
   const detail = `Login “${o.label}” · Meno saw placeholder tokens only${codeEntered ? " · you entered the code in Agent Vault" : ""}`;
-  await logAndNotify(db, userId, { kind: "av_signin", title: "Signed in to booking.com through Agent Vault", detail, tone: "watch", tripId: o.booking?.tripId }, {
-    title: "Signed in to booking.com",
+  await logAndNotify(db, userId, { kind: "av_signin", title: "Signed in to Booking.com through Agent Vault", detail, tone: "watch", tripId: o.booking?.tripId }, {
+    title: "Signed in to Booking.com",
     body: `${detail}. No card was used.`,
   });
 }
@@ -67,7 +67,7 @@ export async function startSignIn(db: DB, userId: string, av: AgentVault, bookin
   try {
     const cat = await av.catalog("https://www.booking.com");
     const login = cat.logins.find((l) => isBookingCom(l.website));
-    if (!login) throw new Error("No booking.com login in Agent Vault. Add it in Vault → Logins.");
+    if (!login) throw new Error("No Booking.com login in Agent Vault. Add it in Vault → Logins.");
     const r = await av.signIn({ site: "booking.com", loginUrl: "https://account.booking.com/sign-in", login });
     session = r.session;
     if (r.challenge) {
@@ -84,7 +84,7 @@ export async function startSignIn(db: DB, userId: string, av: AgentVault, bookin
   } catch (e) {
     await claim(db, userId, raw);
     if (session) await av.close(session).catch(() => {});
-    await failed(db, userId, "Sign-in failed · booking.com", (e as Error).message, booking?.tripId);
+    await failed(db, userId, "Sign-in failed · Booking.com", (e as Error).message, booking?.tripId);
     return { state: "failed", message: (e as Error).message };
   }
 }
@@ -114,7 +114,7 @@ export async function checkSignIn(db: DB, userId: string, av: AgentVault): Promi
   await av.close(o.session).catch(() => {});
   const expired = r.state === "expired" || r.state === "waiting";
   const message = expired ? "The code wasn't entered in time. Press the button to try again." : r.detail || "Booking.com did not sign in.";
-  await failed(db, userId, expired ? "Booking.com code expired" : "Sign-in failed · booking.com", message, o.booking?.tripId);
+  await failed(db, userId, expired ? "Booking.com code expired" : "Sign-in failed · Booking.com", message, o.booking?.tripId);
   return { state: expired ? "expired" : "failed", message };
 }
 

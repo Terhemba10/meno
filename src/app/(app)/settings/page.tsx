@@ -28,6 +28,7 @@ export default async function SettingsPage() {
         send_everything: !!u.send_everything,
         llm_provider: u.llm_provider,
         telegram: !!u.telegram_chat_id,
+        ask_before_check: !!u.ask_before_check,
       }}
       prefs={await notificationPrefs(d, u.id)}
       setup={await setupState(d, u)}

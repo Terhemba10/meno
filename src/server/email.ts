@@ -77,16 +77,19 @@ function shell(inner: string, preheader: string) {
 }
 
 /** One alert: clear title, what happened, the time, and a link to the activity. */
-export function alertEmail(a: { title: string; body: string; link?: string | null; at: string; timeZone: string; important: boolean }): Omit<Mail, "to"> {
+export function alertEmail(a: { title: string; body: string; link?: string | null; at: string; timeZone: string; important: boolean; decide?: { approve: string; decline: string } }): Omit<Mail, "to"> {
   const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: a.timeZone }).format(new Date(a.at));
-  const button = a.link
+  const btn = (href: string, label: string, bg: string, fg: string, border: string) => `<a href="${esc(href)}" style="display:inline-block;background:${bg};color:${fg};border:1px solid ${border};text-decoration:none;font-weight:600;padding:10px 16px;border-radius:8px;margin:0 8px 8px 0">${label}</a>`;
+  const button = a.decide
+    ? `<p style="margin:20px 0 0">${btn(a.decide.approve, "Approve once", "#2563eb", "#ffffff", "#2563eb")}${btn(a.decide.decline, "Decline", "#ffffff", "#0f172a", "#cbd5e1")}</p><p style="margin:4px 0 0;font-size:13px;color:#4b5563">These links work once, for 30 minutes. You confirm on the next page.</p>`
+    : a.link
     ? `<p style="margin:20px 0 0"><a href="${esc(a.link)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:8px">${
-        a.link.startsWith("https://app.agentvault.io") ? "Open Agent Vault" : /approvals/.test(a.link) ? "Review and approve" : "Open in Meno"
+        a.link.startsWith("https://app.agentvault.io") ? "Open approval in Agent Vault" : /approvals/.test(a.link) ? "Review and approve" : "Open in Meno"
       }</a></p>`
     : "";
   return {
     subject: a.title,
-    text: `${a.title}\n\n${a.body}\n\n${when} (${a.timeZone})${a.link ? `\n${a.link}` : ""}\n\nMeno never sees your card or password.`,
+    text: `${a.title}\n\n${a.body}\n\n${when} (${a.timeZone})${a.decide ? `\nApprove once: ${a.decide.approve}\nDecline: ${a.decide.decline}` : a.link ? `\n${a.link}` : ""}\n\nMeno never sees your card or password.`,
     html: shell(
       `<p style="margin:0 0 4px;font-size:13px;color:${a.important ? "#8a3a07" : "#4b5563"};font-weight:600">${a.important ? "Important" : "Meno update"}</p>
 <h1 style="margin:0 0 12px;font-size:19px;line-height:1.3;color:#0f172a">${esc(a.title)}</h1>

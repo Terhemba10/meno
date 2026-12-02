@@ -3,6 +3,7 @@ import { timingSafeEqual, createHash } from "node:crypto";
 import { one, run, type DB } from "./db";
 import { activityStmt } from "./repo";
 import { noticeStmts } from "./notify";
+import { decide, type Approval } from "./approvals";
 import { redeemLinkToken, sendTelegram, tgCall } from "./telegram";
 
 /** Webhook calls must carry X-Telegram-Bot-Api-Secret-Token (set with setWebhook). */
@@ -16,7 +17,7 @@ export function webhookAuthorized(header: string | null) {
 
 type Update = {
   message?: { chat: { id: number; type: string }; text?: string; from?: { first_name?: string } };
-  callback_query?: { id: string; data?: string; message?: { chat: { id: number } } };
+  callback_query?: { id: string; data?: string; from?: { id: number }; message?: { chat: { id: number } } };
 };
 
 const userByChat = (db: DB, chatId: string) => one<{ id: string; paused: number }>(db, "SELECT id, paused FROM users WHERE telegram_chat_id = ?", [chatId]);
@@ -35,15 +36,25 @@ async function setPaused(db: DB, userId: string, paused: boolean) {
  * Handles one update. Returns what it did (for tests). Unknown chats are ignored silently,
  * except a /start with a valid one-time token, which links that chat to the token's account.
  */
-export async function handleUpdate(db: DB, u: Update, send = sendTelegram): Promise<string> {
+export async function handleUpdate(db: DB, u: Update, send: (chatId: string, html: string) => Promise<unknown> = sendTelegram, onApproved?: (a: Approval) => void): Promise<string> {
   if (u.callback_query) {
     const chat = u.callback_query.message?.chat.id;
-    const owner = chat ? await userByChat(db, String(chat)) : null;
+    // private chats only: the person pressing must be the linked chat itself
+    const owner = chat && u.callback_query.from?.id === chat ? await userByChat(db, String(chat)) : null;
     if (!owner) return "ignored-unknown-chat";
     if (u.callback_query.data === "pause") {
       await setPaused(db, owner.id, true);
       await tgCall("answerCallbackQuery", { callback_query_id: u.callback_query.id, text: "Meno is paused. Send /resume to start again." });
       return "paused";
+    }
+    const ap = /^ap:([\w-]{1,40}):([yn])$/.exec(u.callback_query.data ?? "");
+    if (ap) {
+      const r = await decide(db, owner.id, ap[1], ap[2] === "y" ? "approve" : "decline", "telegram");
+      const text = { approved: "Approved once. Meno is doing it now.", declined: "Declined. Nothing will be paid.", expired: "This ran out. Meno will ask again.", already: "You already answered this.", unknown: "This question isn't for this chat." }[r.state];
+      await tgCall("answerCallbackQuery", { callback_query_id: u.callback_query.id, text });
+      if (r.state === "approved" || r.state === "declined") await send(String(chat), text);
+      if (r.state === "approved") onApproved?.(r.approval);
+      return `approval-${r.state}`;
     }
     return "ignored-callback";
   }
