@@ -33,6 +33,8 @@ Why two wallets: Agent Vault's wallet can only pay Buy x402 routes (its only wal
 
 **ERC-8004 identity:** registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` ([Celoscan](https://celoscan.io/address/0x8004A169FB4a3325136EB29fA0ceB6D2e539a432)); registration file: [`/agent-registration.json`](https://meno-sand.vercel.app/agent-registration.json) (`x402Support: true`, Agent Vault wallet under `services`). **Agent ID: [#10176](https://celoscan.io/tx/0xc35ddd7e07da36a768bb84f70b28bfa8f1d4dbfac9cc9f25bee5cd25ceb0ddbc)**, registered 28 Nov 2026 from the Meno agent wallet (owner and `agentWallet`), transaction [`0xc35d…ddbc`](https://celoscan.io/tx/0xc35ddd7e07da36a768bb84f70b28bfa8f1d4dbfac9cc9f25bee5cd25ceb0ddbc) (tagged; `verifyTx` → `celo_3b809d9d0629`, `celo_7b343ec80401`).
 
+**Logo:** the plane in the Meno logo is from [Lucide](https://lucide.dev) icons (ISC licence).
+
 **Attribution:** every transaction Meno sends carries the ERC-8021 tag issued by Loops House, `celo_3b809d9d0629` (plus the SDK's repo-derived `celo_7b343ec80401`). x402 payments can't carry tags (the x402 facilitator submits them, not Meno); their Celoscan links are listed here.
 
 **Real x402 payments (Buy flight search, paid from the Agent Vault wallet):**

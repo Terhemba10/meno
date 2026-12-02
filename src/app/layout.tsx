@@ -6,6 +6,7 @@ import "./globals.css";
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://meno-sand.vercel.app"),
   title: { default: "Meno", template: "%s · Meno" },
   description:
     "Meno remembers to book your flight. It watches fares, picks the cheapest one in your budget and asks you to approve payment in Agent Vault.",

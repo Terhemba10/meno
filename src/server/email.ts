@@ -33,6 +33,18 @@ export async function sendEmail(mail: Mail): Promise<SendResult> {
   return { ok: false, reason: "rejected", detail: `HTTP ${res.status}` };
 }
 
+/** Images in an email must load from the public site: never from localhost. */
+const imageBase = () => {
+  const u = (process.env.APP_URL ?? "").replace(/[/]+$/, "");
+  return u.startsWith("https://") && !u.includes("localhost") && !u.includes("127.0.0.1") ? u : "https://meno-sand.vercel.app";
+};
+
+/** The logo row at the top left of EVERY Meno email. Tables, because Gmail and Outlook ignore flex. */
+const header = () => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px"><tr>
+<td valign="middle" style="padding:0 10px 0 0;vertical-align:middle"><img src="${imageBase()}/meno-logo.png" width="32" height="32" alt="Meno" style="display:block;border:0;border-radius:7px"></td>
+<td valign="middle" style="vertical-align:middle;font-family:Inter,Segoe UI,Arial,sans-serif;font-size:20px;line-height:32px;font-weight:700;color:#0F172A">Meno</td>
+</tr></table>`;
+
 /** Clean light email that also reads well in dark-mode mail apps (no background images, explicit colours). */
 export function codeEmail(code: string): Omit<Mail, "to"> {
   const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
@@ -43,7 +55,7 @@ export function codeEmail(code: string): Omit<Mail, "to"> {
 <body style="margin:0;padding:24px;background:#f5f7fa;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a">
 <table role="presentation" width="100%" style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #dde3ea;border-radius:12px">
 <tr><td style="padding:24px">
-<p style="margin:0 0 4px;font-size:14px;color:#4b5563">Meno</p>
+${header()}
 <h1 style="margin:0 0 16px;font-size:20px;color:#0f172a">Your sign-in code</h1>
 <p style="margin:0 0 16px;font-size:32px;letter-spacing:6px;font-weight:700;color:#1d4ed8">${spaced}</p>
 <p style="margin:0 0 8px;font-size:15px;color:#0f172a">It works once and expires in 10 minutes.</p>
@@ -59,7 +71,7 @@ function shell(inner: string, preheader: string) {
 <body style="margin:0;padding:24px;background:#f5f7fa;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a">
 <span style="display:none;max-height:0;overflow:hidden">${esc(preheader)}</span>
 <table role="presentation" width="100%" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #dde3ea;border-radius:12px">
-<tr><td style="padding:24px">${inner}
+<tr><td style="padding:24px">${header()}${inner}
 <p style="margin:24px 0 0;font-size:13px;color:#4b5563">🔒 Meno never sees your card or password. Change which alerts you get in Settings → Notifications.</p>
 </td></tr></table></body></html>`;
 }
@@ -69,7 +81,7 @@ export function alertEmail(a: { title: string; body: string; link?: string | nul
   const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: a.timeZone }).format(new Date(a.at));
   const button = a.link
     ? `<p style="margin:20px 0 0"><a href="${esc(a.link)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:8px">${
-        /approvals/.test(a.link) ? "Review and approve" : "Open in Meno"
+        a.link.startsWith("https://app.agentvault.io") ? "Open Agent Vault" : /approvals/.test(a.link) ? "Review and approve" : "Open in Meno"
       }</a></p>`
     : "";
   return {
