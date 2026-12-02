@@ -351,6 +351,7 @@ export async function deleteAccount(db: DB, userId: string) {
   await batch(db, [
     ...owned.map((t) => ({ sql: `DELETE FROM ${t} WHERE user_id = ?`, args: [userId] })),
     ...(email ? [{ sql: "DELETE FROM email_codes WHERE email = ?", args: [email] }] : []),
+    { sql: "DELETE FROM app_kv WHERE key IN (?, ?)", args: [`signin:${userId}`, `x402:pending:${userId}`] },
     { sql: "DELETE FROM users WHERE id = ?", args: [userId] },
   ]);
 }

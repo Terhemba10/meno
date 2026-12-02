@@ -11,6 +11,7 @@ import { capAllows, convert, evaluateFare, namesMatch, pickCheapest, round2, typ
 import { liveSearch, mockSearch, nextSearchDate, normalizeFares, type LiveOutcome } from "./fares";
 import type { AgentVault, CatalogCard } from "./agentvault";
 import { isBookingCom } from "./av-oauth";
+import { checkSignIn, signInAllowed, startSignIn } from "./signin";
 import type { Llm, Msg, ToolSpec } from "./llm";
 
 /**
@@ -406,7 +407,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       const st = state(ctx, String(trip_id));
       if (!t) return { error: "unknown trip" };
       if (!st.pick || st.pick.classification === "over-budget") return { error: "No bookable fare picked. Run pick_cheapest first." };
-      if (ctx.mode === "live" && process.env.LIVE_AGENTVAULT_FILLS !== "1") {
+      if (ctx.mode === "live" && !signInAllowed()) {
         // real run, step by step: the booking.com sign-in waits for the owner's explicit go
         if (!st.identity?.allowed) return { error: "Run verify_identity first." };
         await ctx.db.execute(
@@ -420,6 +421,21 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       if (open) {
         st.bookingId = open.id;
         return { booking_id: open.id, status: open.status, note: "A booking for this trip is already open." };
+      }
+      if (ctx.mode === "live") {
+        // a scheduled run never starts a sign-in: Booking.com would email the owner a code each time
+        if (ctx.trigger === "cron") return { skipped: true, reason: "Sign-in waits for the owner. Stop here for this trip." };
+        // real sign-in: Booking.com may email a code; the owner types it in Agent Vault and Meno continues by itself
+        const p = st.pick.fare;
+        const c0 = (await ctx.av.catalog("https://www.booking.com")).cards[0];
+        const v = await startSignIn(ctx.db, ctx.user.id, ctx.av, {
+          id: newId("b_"), tripId: t.id, route: `${t.from_code} → ${t.to_code}`, airline: p.airline, flight: p.flight, depart: p.departUtc, tz: t.from_tz,
+          totalUsd: convert(st.pick.total, t.currency, "USD", ctx.rates), cardLabel: c0 ? cardLabel(c0) : null, mock: false,
+        });
+        if (v.state === "waiting" || v.state === "starting") return { skipped: true, reason: "Waiting for the owner to enter the Booking.com code in Agent Vault. Meno continues by itself. Stop here for this trip." };
+        if (v.state !== "signed-in") return { error: v.message };
+        // the payment page is a separate, owner-approved step
+        return { skipped: true, reason: "Signed in to booking.com. The payment step waits for the owner's go. Stop here for this trip." };
       }
       const cat = await ctx.av.catalog("https://www.booking.com");
       const login = cat.logins.find((l) => isBookingCom(l.website));
@@ -562,6 +578,8 @@ export async function applyOutcome(ctx: RunContext, b: BookingRow, outcome: Awai
 
 /** Resolves bookings waiting for approval; after the timer, re-checks the price once and alerts if it changed. */
 export async function resolveApprovals(ctx: RunContext) {
+  // a Booking.com code the owner typed while no Meno page was open: finish that sign-in now
+  if (ctx.mode === "live") await checkSignIn(ctx.db, ctx.user.id, ctx.av).catch(() => {});
   const waiting = await all<BookingRow & { av_wait: string | null; rechecked_at: string | null }>(ctx.db, "SELECT * FROM bookings WHERE user_id = ? AND status = 'approval' AND sample = 0", [ctx.user.id]);
   for (const b of waiting) {
     if (Date.now() > ctx.deadline) break;

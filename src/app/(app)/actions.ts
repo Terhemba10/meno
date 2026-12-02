@@ -173,6 +173,31 @@ export async function checkFaresNowAction(): Promise<{ ok: boolean; summary: str
   return { ok: true, summary: r.summary, mode: modeFor(user) };
 }
 
+/** "Sign in to Booking.com" on Approvals: Meno's own sign-in through Agent Vault (no card, no payment). */
+export async function startBookingSignInAction(): Promise<import("@/server/agent/signin").SignInView> {
+  const user = await requireUser();
+  if (user.paused) return { state: "failed", message: "Meno is paused. Resume it first." };
+  const d = await db();
+  const { agentVaultFor } = await import("@/server/agent/runner");
+  const { startSignIn } = await import("@/server/agent/signin");
+  if (!user.av_access_token_enc) return { state: "failed", message: "Connect Agent Vault first (Get started)." };
+  const av = await agentVaultFor(d, user, "live");
+  if (!av) return { state: "failed", message: "Agent Vault needs reconnecting (Get started)." };
+  return startSignIn(d, user.id, av);
+}
+
+/** Polled while the owner types the code in Agent Vault; finishes the sign-in by itself. */
+export async function checkBookingSignInAction(): Promise<import("@/server/agent/signin").SignInView> {
+  const user = await requireUser();
+  const d = await db();
+  const { agentVaultFor } = await import("@/server/agent/runner");
+  const { checkSignIn, signInView } = await import("@/server/agent/signin");
+  const v = await signInView(d, user.id);
+  if (v.state !== "waiting") return v;
+  const av = await agentVaultFor(d, user, "live");
+  return av ? checkSignIn(d, user.id, av) : v;
+}
+
 /** MOCK only: simulate the owner's answer in Agent Vault for a MOCK booking (no real payment exists). */
 export async function simulateApprovalAction(bookingId: string, answer: "approve" | "deny") {
   const user = await requireUser();

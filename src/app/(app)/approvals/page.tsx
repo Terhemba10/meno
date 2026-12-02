@@ -7,6 +7,8 @@ import { listBookings } from "@/server/repo";
 import { dateOnly, money, timeOnly } from "@/lib/format";
 import { AGENT_VAULT_DASHBOARD } from "@/lib/setup-steps";
 import { MockAnswer } from "./mock-answer";
+import { BookingSignIn } from "./booking-signin";
+import { signInAllowed, signInView } from "@/server/agent/signin";
 import { LiveRefresh } from "@/components/live-refresh";
 
 export const metadata = { title: "Approvals" };
@@ -15,11 +17,15 @@ export const metadata = { title: "Approvals" };
 // Its docs give no per-request URL, so the button opens the dashboard.
 export default async function ApprovalsPage() {
   const user = await requireUser();
-  const pending = await listBookings((await db()), user.id, "approval");
+  const d = await db();
+  const pending = await listBookings(d, user.id, "approval");
+  const signIn = await signInView(d, user.id);
   return (
     <div>
       <LiveRefresh />
       <PageIntro>Meno prepared these up to the payment step. Approving in Agent Vault is the payment. Meno never sees your card.</PageIntro>
+
+      <BookingSignIn initial={signIn} enabled={signInAllowed() && !!user.av_access_token_enc} />
 
       {pending.length === 0 ? (
         <EmptyState icon={CheckCircle2} title="Nothing to approve" body="When Meno finds a fare that fits, it'll appear here and on Telegram right away." />

@@ -36,8 +36,9 @@ function telegramHtml(r: Row, p: Payload, tz: string) {
 
 function buttons(p: Payload, appUrl: string): TgButton[][] {
   const rows: TgButton[][] = [];
-  if (p.kind === "approval_needed" || p.kind === "price_changed") rows.push([{ text: "✅ Approve in Agent Vault", url: AGENT_VAULT_DASHBOARD }]);
-  rows.push([{ text: "Open in Meno", url: p.link ?? `${appUrl}/activity` }, { text: "⏸ Pause Meno", callback_data: "pause" }]);
+  if ((p.kind === "approval_needed" || p.kind === "price_changed") && !p.link?.startsWith("https://app.agentvault.io")) rows.push([{ text: "✅ Approve in Agent Vault", url: AGENT_VAULT_DASHBOARD }]);
+  const inVault = !!p.link?.startsWith("https://app.agentvault.io");
+  rows.push([{ text: inVault ? "Open Agent Vault" : "Open in Meno", url: p.link ?? `${appUrl}/activity` }, { text: "⏸ Pause Meno", callback_data: "pause" }]);
   return rows;
 }
 

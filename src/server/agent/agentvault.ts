@@ -9,7 +9,8 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
  *
  * HARD SAFETY SWITCHES (both off by default, including in production):
  *  - LIVE_X402=1              allows a real paid pay_request (x402 on Celo)
- *  - LIVE_AGENTVAULT_FILLS=1  allows real fill_login / fill_checkout on real sites
+ *  - LIVE_AGENTVAULT_SIGNIN=1 allows the real booking.com sign-in (fill_login only)
+ *  - LIVE_AGENTVAULT_FILLS=1  allows a real fill_checkout (card) on real sites
  * With a switch off, the real client refuses the call; the app uses the recorded client instead.
  */
 
@@ -45,13 +46,17 @@ export type CheckoutOutcome =
   | { kind: "timeout" }
   | { kind: "error"; message: string };
 
+export type SignInStatus = { state: "waiting" | "signed-in" | "failed" | "expired"; detail: string };
+
 export interface AgentVault {
   readonly mode: "live" | "recorded";
   catalog(url?: string): Promise<Catalog>;
   payRequest(a: PayArgs): Promise<PayResult>;
   /** Collects a payment that came back pending: get_pending_result(wait), or pay_request with Agent Vault's idempotency key if the wait is lost. Never starts a new payment. */
   payResume(a: PayArgs & { wait: string | null; resumeKey: string | null }): Promise<PayResult>;
-  signIn(a: { site: string; loginUrl: string; login: CatalogLogin }): Promise<{ session: string; ok: boolean; detail: string }>;
+  /** Fills the saved login. With `challenge`, the site asked for a code and the owner has the live page. */
+  signIn(a: { site: string; loginUrl: string; login: CatalogLogin }): Promise<{ session: string; ok: boolean; detail: string; challenge?: { wait: string; expiresAt: string | null; url: string | null } }>;
+  signInStatus(a: { session: string; wait: string }): Promise<SignInStatus>;
   checkout(a: { session: string; amountUsd: number; card: CatalogCard; description: string }): Promise<CheckoutOutcome>;
   pending(wait: string): Promise<CheckoutOutcome>;
   close(session: string): Promise<void>;
@@ -171,6 +176,16 @@ export function parseStatusLine(text: string): Record<string, string> {
 }
 
 export function liveAgentVault(accessToken: string): AgentVault {
+  /** proof of a signed-in page: Booking.com shows the profile menu and no sign-in button */
+  const signedIn = async (session: string) => {
+    await callTool(accessToken, "open_page", { session, url: "https://www.booking.com/" }, { keepErrors: true });
+    for (let i = 0; i < 3; i++) {
+      const c = (await callTool(accessToken, "count", { session, selector: "[data-testid='header-profile']" }, { keepErrors: true })).json as { visible?: number } | null;
+      if (c?.visible) return true;
+      await new Promise((r) => setTimeout(r, 2_000));
+    }
+    return false;
+  };
   const fillsAllowed = () => process.env.LIVE_AGENTVAULT_FILLS === "1";
   const keepPending = (res: PayResult, prev: { wait: string | null; resumeKey: string | null }): PayResult =>
     res.outcome === "pending" ? { ...res, pending: { ...res.pending!, wait: res.pending!.wait ?? prev.wait, idempotencyKey: res.pending!.idempotencyKey ?? prev.resumeKey } } : res;
@@ -228,16 +243,43 @@ export function liveAgentVault(accessToken: string): AgentVault {
       return { outcome: "unknown", status: 0, body: null, amount: 0, token: "USDT", txHash: null, message: "Agent Vault no longer knows this wait and gave no idempotency key. Check the payment in Agent Vault." };
     },
     async signIn(a) {
-      if (!fillsAllowed()) throw new Error("Real Agent Vault sign-ins are switched off (LIVE_AGENTVAULT_FILLS). Owner approval required.");
-      // booking.com signs in in two steps (email, then password); selectors are confirmed on the first live run (Phase 7)
-      const open = parseStatusLine((await callTool(accessToken, "open_page", { url: a.loginUrl })).text);
-      const session = open.session ?? "";
+      if (process.env.LIVE_AGENTVAULT_SIGNIN !== "1") throw new Error("Real Agent Vault sign-ins are switched off (LIVE_AGENTVAULT_SIGNIN). Owner approval required.");
+      const open = await callTool(accessToken, "open_page", { url: a.loginUrl }, { keepErrors: true });
+      const session = parseStatusLine(open.text.split("\n")[0]).session ?? (open.json as { session?: string } | null)?.session ?? "";
+      if (!session) throw new Error("Agent Vault could not open Booking.com. Try again in a minute.");
+      const bad = (detail: string) => ({ session, ok: false, detail });
       const user = a.login.tokens.email ?? a.login.tokens.username;
-      await callTool(accessToken, "fill_login", { session, usernameSelector: "input[name=\"username\"], input[type=\"email\"]", usernameToken: user });
-      await callTool(accessToken, "click", { session, selector: "button[type=\"submit\"]" });
-      const r = await callTool(accessToken, "fill_login", { session, passwordSelector: "input[name=\"password\"], input[type=\"password\"]", passwordToken: a.login.tokens.password });
-      await callTool(accessToken, "click", { session, selector: "button[type=\"submit\"]" });
-      return { session, ok: !/status=error/.test(r.text), detail: r.text.split("\n")[0].slice(0, 200) };
+      const filled = await callTool(accessToken, "fill_login", { session, usernameSelector: "#username", usernameToken: user }, { keepErrors: true });
+      if (!/status=ok/.test(filled.text)) return bad(filled.text.split("\n")[0].slice(0, 200));
+      // Enter in the email box, never a "submit" button: the same selector pays on other pages
+      await callTool(accessToken, "press", { session, selector: "#username", key: "Enter" }, { keepErrors: true });
+      for (let i = 0; i < 5; i++) {
+        await new Promise((r) => setTimeout(r, 3_000));
+        const c = (await callTool(accessToken, "detect_challenge", { session }, { keepErrors: true })).json as { detected?: boolean } | null;
+        if (c?.detected) {
+          const h = await callTool(accessToken, "request_challenge_handoff", { session }, { keepErrors: true });
+          const s = parseStatusLine(h.text.split("\n")[0]);
+          // Agent Vault's own scan may need a moment longer than ours: ask again
+          if (s.status === "pending" && s.wait)
+            return { session, ok: false, detail: "", challenge: { wait: s.wait, expiresAt: h.text.match(/expires at (\d{4}-[\dT:.-]+Z)/)?.[1] ?? null, url: h.text.match(/https:\/\/app\.agentvault\.io\/[^\s"')]+/)?.[0] ?? null } };
+          continue;
+        }
+        const pw = (await callTool(accessToken, "count", { session, selector: "input[type=password]:not(#hidden-password)" }, { keepErrors: true })).json as { visible?: number } | null;
+        if (pw?.visible) {
+          await callTool(accessToken, "fill_login", { session, passwordSelector: "input[type=password]:not(#hidden-password)", passwordToken: a.login.tokens.password }, { keepErrors: true });
+          await callTool(accessToken, "press", { session, selector: "input[type=password]:not(#hidden-password)", key: "Enter" }, { keepErrors: true });
+        }
+      }
+      return (await signedIn(session)) ? { session, ok: true, detail: "" } : bad("Booking.com did not sign in. Try again in a few minutes.");
+    },
+    async signInStatus({ session, wait }) {
+      const r = await callTool(accessToken, "get_pending_result", { wait }, { keepErrors: true });
+      const s = parseStatusLine(r.text.split("\n")[0]);
+      const outcome = (r.json as { outcome?: string } | null)?.outcome ?? s.outcome;
+      if (s.status === "pending") return { state: "waiting", detail: "" };
+      if (/in time|timeout|expired/i.test(r.text)) return { state: "expired", detail: "" };
+      if (outcome === "solved" || outcome === "completed") return (await signedIn(session)) ? { state: "signed-in", detail: "" } : { state: "failed", detail: "The code was entered, but Booking.com is not signed in." };
+      return { state: "failed", detail: r.text.split("\n")[0].slice(0, 200) };
     },
     async checkout(a) {
       if (!fillsAllowed()) throw new Error("Real Agent Vault card fills are switched off (LIVE_AGENTVAULT_FILLS). Owner approval required.");
@@ -297,6 +339,9 @@ export function recordedAgentVault(s: RecordedScript): AgentVault {
     },
     async signIn(a) {
       return { session: `mock_session_${a.site}`, ok: true, detail: "MOCK: signed in with placeholder tokens" };
+    },
+    async signInStatus() {
+      return { state: "failed", detail: "MOCK: nothing to wait for" };
     },
     async checkout(a) {
       const { perTransaction, confirmAbove } = s.limits;
