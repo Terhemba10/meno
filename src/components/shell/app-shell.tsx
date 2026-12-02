@@ -10,6 +10,7 @@ import { checkFaresNowAction, saveThemeAction, updateSettingsAction } from "@/ap
 import { useRouter } from "next/navigation";
 import { titleFor } from "@/lib/nav";
 import { SiteFooter } from "@/components/site-footer";
+import { isOldPage } from "@/lib/stale";
 import type { MenoState } from "@/components/logo";
 
 export function AppShell({
@@ -61,7 +62,7 @@ export function AppShell({
     setMsg("");
     checkFaresNowAction()
       .then((r) => setMsg(`${r.mode === "mock" ? "MOCK run (no payment made): " : ""}${r.summary}`))
-      .catch(() => setMsg("Couldn't run the check. Try again in a minute."))
+      .catch((e) => setMsg(isOldPage(e) ? "Meno was updated. Reload this page, then try again. Nothing was started." : "Couldn't run the check. Look at Activity before you try again."))
       .finally(() => {
         setChecking(false);
         router.refresh();
