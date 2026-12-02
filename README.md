@@ -37,6 +37,8 @@ Why two wallets: Agent Vault's wallet can only pay Buy x402 routes (its only wal
 
 **Your own limits:** every user sets their own budget for each trip, daily x402 cap, automatic paid checks per day (0 by default) and max booking price. With 0 automatic checks, Meno sends Approve and Decline buttons before every paid check. Each approval works once, for 30 minutes, and pays only from that user's own Agent Vault wallet. Agent Vault's own approvals always happen in Agent Vault.
 
+**Tested by a second user:** on 2 December 2026 another person signed in on the live site with Google and connected their own Agent Vault. They made no payment.
+
 **Email:** the test sender reaches only the owner. Other users sign in with Google and get alerts on Telegram. A verified domain in `EMAIL_FROM` opens email for everyone.
 
 **Logo:** the plane in the Meno logo is from [Lucide](https://lucide.dev) icons (ISC licence).

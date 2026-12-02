@@ -94,7 +94,9 @@ Tested on the live site with a throwaway account (now deleted). Nothing was paid
 | Sign-in, card-fill and scheduler switches | Still for everyone, owner only, all off |
 | Automatic tests | 137 pass |
 
-Not tested: a second real person connecting their own Agent Vault, and a real paid check under the new rules.
+**Tested by a second user (2 December 2026, live site, confirmed in Meno's records):** they signed in with Google, connected their own Agent Vault and pressed "Check fares now". Meno saw no wallet in their Agent Vault yet. They created no trip, connected no Telegram, gave no approval and made no payment.
+
+Not tested: a paid check by a second user, and a real paid check under the new rules.
 
 ### What a judge sees
 
