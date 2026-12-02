@@ -73,7 +73,7 @@ describe("agent loop (fixed steps, recorded Agent Vault)", () => {
     const b = (await one<{ status: string; reason: string }>(db, "SELECT status, reason FROM bookings"))!;
     expect(b.status).toBe("blocked");
     expect(b.reason).toBe("Blocked: over your limit ($40 per transaction)");
-    expect(await one(db, "SELECT id FROM activity WHERE kind = 'blocked_by_limit' AND title LIKE '%LIMIT HIT%'")).not.toBeNull();
+    expect(await one(db, "SELECT id FROM activity WHERE kind = 'blocked_by_limit' AND title LIKE '%Blocked: over your limit%'")).not.toBeNull();
     expect((await all(db, "SELECT id FROM notifications WHERE title LIKE '%Blocked: over your limit%' AND priority = 'important'")).length).toBe(2);
   });
 

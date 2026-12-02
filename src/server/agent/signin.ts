@@ -1,6 +1,7 @@
 import "server-only";
 import { one, run, type DB } from "../db";
 import { logAndNotify } from "../events";
+import { plainError } from "@/lib/plain-error";
 import { isBookingCom } from "./av-oauth";
 import type { AgentVault } from "./agentvault";
 
@@ -84,8 +85,8 @@ export async function startSignIn(db: DB, userId: string, av: AgentVault, bookin
   } catch (e) {
     await claim(db, userId, raw);
     if (session) await av.close(session).catch(() => {});
-    await failed(db, userId, "Sign-in failed · Booking.com", (e as Error).message, booking?.tripId);
-    return { state: "failed", message: (e as Error).message };
+    await failed(db, userId, "Sign-in failed · Booking.com", plainError(e), booking?.tripId);
+    return { state: "failed", message: plainError(e) };
   }
 }
 

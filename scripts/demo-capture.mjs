@@ -228,7 +228,7 @@ async function tour(browser, token) {
   await go(page, "/");
   await glide(page, 960, 400, 600);
   await page.waitForTimeout(1500);
-  for (const [label, route] of [["Trips", "/trips"], ["Fare watch", "/fare-watch"], ["Activity", "/activity"], ["Wallet", "/wallet"], ["Spending rules", "/spending-rules"], ["My ID", "/my-id"], ["Settings", "/settings"]]) {
+  for (const [, route] of [["Trips", "/trips"], ["Fare watch", "/fare-watch"], ["Activity", "/activity"], ["Wallet", "/wallet"], ["Spending rules", "/spending-rules"], ["My ID", "/my-id"], ["Settings", "/settings"]]) {
     const link = page.locator(`nav a[href="${route}"]`).first();
     if (await link.count()) await clickOn(page, link, 800);
     else await go(page, route);

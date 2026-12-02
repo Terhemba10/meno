@@ -12,8 +12,7 @@ export default function TermsPage() {
 
       <H2>A hackathon project</H2>
       <P>
-        Meno was built for Celo&apos;s “Agents Open for Business” hackathon. It&apos;s provided as is, without guarantees, and some features are still being built
-        (they&apos;re marked “coming soon”). Please don&apos;t rely on it as your only reminder for important travel.
+        Meno was built for Celo&apos;s “Agents Open for Business” hackathon. It&apos;s provided as is, without guarantees, and some parts may change. Please don&apos;t rely on it as your only reminder for important travel.
       </P>
 
       <H2>You approve every payment</H2>

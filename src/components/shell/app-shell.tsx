@@ -102,7 +102,7 @@ export function AppShell({
       )}
 
       <div className="lg:pl-60">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-border bg-bg/90 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-20 flex h-16 items-center gap-1 border-b sm:gap-2 border-border bg-bg/90 px-4 backdrop-blur sm:px-6">
           <button
             ref={menuBtn}
             type="button"
@@ -113,7 +113,7 @@ export function AppShell({
           >
             <Menu aria-hidden className="size-5" />
           </button>
-          <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">{title}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-base font-semibold sm:text-xl">{title}</h1>
 
           <ThemeToggle />
           <Link

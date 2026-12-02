@@ -95,7 +95,7 @@ export default async function OverviewPage() {
           <CardHeader
             title="Best fare per trip"
             sub="The cheapest valid fare by total price, against your budget"
-            action={trips.length ? <Link href="/fare-watch" className="text-sm font-medium text-accent hover:underline">Fare watch</Link> : undefined}
+            action={trips.length ? <Link href="/fare-watch" className="inline-flex min-h-9 items-center text-sm font-medium text-accent hover:underline">Fare watch</Link> : undefined}
           />
           {trips.length === 0 ? (
             <EmptyState
@@ -130,7 +130,7 @@ export default async function OverviewPage() {
                     </div>
                     <p className="text-sm text-muted">
                       Best <span className="font-semibold text-fg">{best !== null ? money(best) : "none yet"}</span> · range {money(t.min_price)}–{money(t.max_price)}
-                      {t.currency !== "USD" && <> (shown in USD; {t.currency} with live rates coming soon)</>}
+                      {t.currency !== "USD" && <> (shown in USD)</>}
                       {over && <span className="text-bad-fg"> · over your max, not booked</span>}
                     </p>
                   </li>
@@ -147,7 +147,7 @@ export default async function OverviewPage() {
         <CardHeader
           title="Latest activity"
           action={
-            <Link href="/activity" className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">
+            <Link href="/activity" className="inline-flex min-h-9 items-center gap-1 text-sm font-medium text-accent hover:underline">
               All activity <ExternalLink aria-hidden className="size-3.5" />
             </Link>
           }

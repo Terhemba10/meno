@@ -12,7 +12,7 @@ export async function GET() {
   if (!user) return NextResponse.redirect(new URL("/sign-in", base));
   try {
     return NextResponse.redirect(await authorizeUrl(await db(), user.id), { headers: { "Cache-Control": "no-store" } });
-  } catch (e) {
-    return NextResponse.redirect(new URL(`/agentvault-connected?error=${encodeURIComponent((e as Error).message.slice(0, 160))}`, base));
+  } catch {
+    return NextResponse.redirect(new URL(`/agentvault-connected?error=failed`, base));
   }
 }

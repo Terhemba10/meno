@@ -22,7 +22,7 @@ function authorized(req: Request) {
 export async function POST(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (process.env.SCHEDULER_ENABLED !== "1") {
-    return NextResponse.json({ ok: true, ran: false, reason: "Scheduler is off. Live fare checks are coming soon." });
+    return NextResponse.json({ ok: true, ran: false, reason: "Scheduler is off." });
   }
   // due users: not paused, with at least one active trip not checked within their interval; a small batch per call
   const { db, all } = await import("@/server/db");

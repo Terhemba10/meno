@@ -178,7 +178,7 @@ export function LoginPanel({ loginLabel, connected }: { loginLabel: string | nul
   const [opened, setOpened] = useState(false);
   const { s, check, checking } = useAvStatus(opened && !loginLabel);
   const login = s?.login ?? loginLabel;
-  if (login) return <DoneLine>booking.com login saved in Agent Vault (label “{login}”). Meno sees placeholders only.</DoneLine>;
+  if (login) return <DoneLine>Booking.com login saved in Agent Vault (label “{login}”). Meno sees placeholders only.</DoneLine>;
   return (
     <div className="space-y-4">
       {!connected && <p className="text-sm text-wait-fg">Connect Agent Vault first (step 3), so Meno can see the login.</p>}
@@ -192,7 +192,7 @@ export function LoginPanel({ loginLabel, connected }: { loginLabel: string | nul
       <Button type="button" onClick={() => (popup(AGENT_VAULT_DASHBOARD), setOpened(true))}>
         Open Agent Vault Logins <ExternalLink aria-hidden className="size-4" />
       </Button>
-      {opened && <Checking checking={checking} onCheck={check} text="Looking for a booking.com login…" />}
+      {opened && <Checking checking={checking} onCheck={check} text="Looking for a Booking.com login…" />}
     </div>
   );
 }

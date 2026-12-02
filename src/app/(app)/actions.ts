@@ -288,8 +288,8 @@ export async function startSelfAction(): Promise<{ ok: true; scanUrl: string; de
   try {
     const r = await (await import("@/server/self")).startRegistration(await db(), user);
     return { ok: true, ...r };
-  } catch (e) {
-    return { ok: false, message: `Self couldn't start a session: ${(e as Error).message.slice(0, 140)}` };
+  } catch {
+    return { ok: false, message: "Self couldn't start just now. Try again in a minute." };
   }
 }
 

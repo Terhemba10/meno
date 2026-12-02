@@ -71,7 +71,9 @@ export type TripRow = {
   status: "watching" | "approval" | "booked" | "blocked" | "paused"; sample: number; created_at: string; updated_at: string;
 };
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar day (2026-02-30 is not one), up to two years ahead. */
+const DATE = { test: (s: string) => DATE_RE.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s + "T00:00:00Z").toISOString().slice(0, 10) === s && Date.parse(s) < Date.now() + 731 * 86_400_000 };
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CURRENCIES = ["USD", "QAR", "NGN", "GBP", "EUR", "AED", "GHS", "KES", "ZAR", "INR", "CAD"];
 const CABINS = ["Economy", "Premium economy", "Business", "First"];
@@ -84,6 +86,8 @@ export function validateTrip(t: TripInput): Record<string, string> {
   if (!/^[A-Z]{3}$/.test(t.toCode)) e.to = "Choose where you fly to.";
   if (!e.from && !e.to && t.fromCode === t.toCode) e.to = "From and To must be different.";
   if (!DATE.test(t.dateFrom) || !DATE.test(t.dateTo)) e.dates = "Pick the departure date range.";
+  // one day of slack: it can still be yesterday in UTC for the traveller
+  else if (Date.parse(t.dateTo) < Date.now() - 2 * 86_400_000) e.dates = "These dates are in the past.";
   else if (t.dateFrom > t.dateTo) e.dates = "The first date must be on or before the second.";
   if (t.tripType === "round") {
     if (!t.returnFrom || !t.returnTo || !DATE.test(t.returnFrom) || !DATE.test(t.returnTo)) e.returnDates = "Pick the return date range.";

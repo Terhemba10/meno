@@ -94,7 +94,7 @@ export function Sidebar({
                 href={`https://celoscan.io/tx/${ERC8004_REGISTER_TX}`}
                 target="_blank"
                 rel="noreferrer"
-                className="hover:underline"
+                className="inline-flex min-h-6 items-center hover:underline"
                 title="Meno's ERC-8004 registration on Celo (Celoscan)"
               >
                 Meno · ERC-8004 #{ERC8004_AGENT_ID} ✓

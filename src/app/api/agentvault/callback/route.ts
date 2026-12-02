@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   if (!user) return NextResponse.redirect(new URL("/sign-in", base));
   const url = new URL(req.url);
   const err = url.searchParams.get("error");
-  if (err) return done(`error=${encodeURIComponent(err)}`);
+  if (err) return done(`error=${err === "access_denied" ? "denied" : "failed"}`);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   if (!code || !state) return done("error=missing_code");
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
     // straight to Agent Vault's "choose what Meno may use" page for THIS connection (not the dashboard home)
     if (s.accessUrl) return NextResponse.redirect(s.accessUrl, { headers: { "Cache-Control": "no-store" } });
     return done("ok=1&access=pending");
-  } catch (e) {
-    return done(`error=${encodeURIComponent((e as Error).message.slice(0, 160))}`);
+  } catch {
+    return done(`error=failed`);
   }
 }

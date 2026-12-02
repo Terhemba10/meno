@@ -20,7 +20,7 @@ export async function GET() {
         link: `${process.env.APP_URL ?? ""}/my-id`,
       });
     return NextResponse.json(r, { headers: { "Cache-Control": "no-store" } });
-  } catch (e) {
-    return NextResponse.json({ stage: "error", verified: false, message: (e as Error).message.slice(0, 160) }, { status: 502 });
+  } catch {
+    return NextResponse.json({ stage: "error", verified: false, message: "Self didn't answer. Meno keeps trying." }, { status: 502 });
   }
 }

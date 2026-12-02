@@ -307,10 +307,10 @@ export function SettingsView({
                     Registered · Agent #{erc8004Id}
                   </Badge>
                   <p className="flex flex-wrap gap-x-3 text-sm">
-                    <a href={`https://celoscan.io/tx/${ERC8004_REGISTER_TX}`} target="_blank" rel="noreferrer" className="text-accent underline">
+                    <a href={`https://celoscan.io/tx/${ERC8004_REGISTER_TX}`} target="_blank" rel="noreferrer" className="inline-flex min-h-6 items-center text-accent underline">
                       Registration on Celoscan
                     </a>
-                    <a href="/agent-registration.json" target="_blank" rel="noreferrer" className="text-accent underline">
+                    <a href="/agent-registration.json" target="_blank" rel="noreferrer" className="inline-flex min-h-6 items-center text-accent underline">
                       Registration file
                     </a>
                   </p>

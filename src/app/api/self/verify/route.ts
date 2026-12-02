@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   try {
     const r = await verifySignedRequest(req.headers, "POST", req.url, body);
     return NextResponse.json(r, { status: r.valid ? 200 : 401, headers: { "Cache-Control": "no-store" } });
-  } catch (e) {
-    return NextResponse.json({ valid: false, error: (e as Error).message.slice(0, 160) }, { status: 502 });
+  } catch {
+    return NextResponse.json({ valid: false, error: "Couldn't check the signature just now" }, { status: 502 });
   }
 }

@@ -13,7 +13,7 @@ export default async function AgentVaultConnected({ searchParams }: { searchPara
           ? access === "pending"
             ? "One more step in Agent Vault: open Connected apps and choose what Meno may use (your card, your Booking.com login, and Pay from the agent wallet)."
             : "Meno can now see placeholders for your card, logins and wallet. Never the real details."
-          : `Agent Vault said: ${error ?? "unknown error"}. Close this window and try again.`}
+          : error === "denied" ? "You didn't allow the connection. Close this window to go back." : "The connection didn't finish. Close this window and try again."}
       </p>
       <CloseButton ok={!!ok} />
     </div>

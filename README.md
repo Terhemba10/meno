@@ -1,10 +1,8 @@
 # Meno
 
-**Meno remembers to book your flight.** It watches fares for any route, picks the cheapest one inside your budget, prepares the booking through **Agent Vault**, and pings you on Telegram and email to approve payment, without ever seeing your card or password. You do one thing: tap **Approve**.
+**Meno remembers to book your flight.** It watches fares for any route, picks the cheapest one inside your budget, prepares the booking through **Agent Vault**, and alerts you on Telegram and email to approve payment, without ever seeing your card or password. You do one thing: tap **Approve**.
 
 Built for Celo's *Agents Open for Business* hackathon (Self Labs tracks: **Agent Vault** and **Self Agent ID**).
-
-> Work in progress. Full README (architecture diagram, x402 tx links, ERC-8004 ID, demo video) comes with the submission kit.
 
 ## Who it's for
 - It's 10 pm, you're home tired after work, and your December trip slipped your mind. At 11:40 pm Telegram buzzes: *"Doha → Lagos, Dec 20, 23:40, $1,080, cheapest this week. Approve?"*
@@ -57,7 +55,7 @@ Why two wallets: Agent Vault's wallet can only pay Buy x402 routes (its only wal
 - Secrets live in `.env.local` (git-ignored). `.env.example` has empty values.
 
 ## Live
-**https://meno-sand.vercel.app** (Vercel + Turso). Integrations still being built are labelled *coming soon* / MOCK, and no payments run from production yet.
+**https://meno-sand.vercel.app** (Vercel + Turso). Real x402 fare checks run from production, each one approved by the owner. Accounts that haven't connected Agent Vault get a practice run, clearly labelled MOCK, with no payment.
 
 ## Run locally
 ```powershell

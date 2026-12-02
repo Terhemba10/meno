@@ -42,5 +42,8 @@
     "typescript": "^5",
     "tz-lookup": "^6.1.25",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }

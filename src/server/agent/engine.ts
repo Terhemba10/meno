@@ -11,6 +11,7 @@ import { capAllows, convert, evaluateFare, namesMatch, pickCheapest, round2, typ
 import { liveSearch, mockSearch, nextSearchDate, normalizeFares, type LiveOutcome } from "./fares";
 import type { AgentVault, CatalogCard } from "./agentvault";
 import { isBookingCom } from "./av-oauth";
+import { plainError } from "@/lib/plain-error";
 import { checkSignIn, signInAllowed, type PreparedBooking } from "./signin";
 import { askApproval, recentlyDeclined, returnApproval, takeApproval } from "../approvals";
 import type { Llm, Msg, ToolSpec } from "./llm";
@@ -247,7 +248,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
           result = mockSearch(q, { min: convert(t.min_price, t.currency, "USD", ctx.rates), max: convert(t.max_price, t.currency, "USD", ctx.rates) });
         }
       } catch (e) {
-        await record(ctx, { kind: "fare_check_done", title: `Fare check failed · ${t.from_code} → ${t.to_code}`, detail: (e as Error).message, tone: "bad", tripId: t.id });
+        await record(ctx, { kind: "fare_check_done", title: `Fare check failed · ${t.from_code} → ${t.to_code}`, detail: plainError(e), tone: "bad", tripId: t.id });
         return { error: (e as Error).message };
       }
 
@@ -452,7 +453,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       if (!login) {
         await record(ctx, { kind: "error_signin_failed", title: "Sign-in failed: no Booking.com login", detail: "Save your Booking.com login in Agent Vault (Vault → Logins).", tone: "bad", tripId: t.id }, {
           title: "Sign-in failed: no Booking.com login",
-          body: "Meno couldn't find a booking.com login in your Agent Vault. Add it in Agent Vault → Vault → Logins.",
+          body: "Meno couldn't find a Booking.com login in your Agent Vault. Add it in Agent Vault → Vault → Logins.",
           link: appLink(ctx, "/get-started?step=login"),
         });
         return { error: "No Booking.com login in Agent Vault." };
@@ -463,7 +464,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
         if (!r.ok) throw new Error(r.detail);
         session = r.session;
       } catch (e) {
-        await record(ctx, { kind: "error_signin_failed", title: "Sign-in failed · Booking.com", detail: (e as Error).message, tone: "bad", tripId: t.id }, { title: "Sign-in failed · Booking.com", body: (e as Error).message, link: appLink(ctx, "/activity") });
+        await record(ctx, { kind: "error_signin_failed", title: "Sign-in failed · Booking.com", detail: plainError(e), tone: "bad", tripId: t.id }, { title: "Sign-in failed · Booking.com", body: plainError(e), link: appLink(ctx, "/activity") });
         return { error: (e as Error).message };
       }
       await record(ctx, { kind: "av_signin", title: "Signed in to Booking.com through Agent Vault", detail: `Login “${login.label}” · Meno saw placeholder tokens only`, tone: "watch", tripId: t.id }, {
@@ -540,7 +541,7 @@ export async function applyOutcome(ctx: RunContext, b: BookingRow, outcome: Awai
       const reason = `Blocked: over your limit${limit ? ` ($${limit} per transaction)` : ""}`;
       await set({ status: "blocked", reason });
       await tripStatus("blocked");
-      await record(ctx, { kind: "blocked_by_limit", title: "LIMIT HIT → BLOCKED", detail: `${route} · ${price} is over your Agent Vault limit${limit ? ` ($${limit} per transaction)` : ""}. Nothing was paid.`, tone: "bad", tripId: b.trip_id, bookingId: b.id }, {
+      await record(ctx, { kind: "blocked_by_limit", title: "Blocked: over your limit", detail: `${route} · ${price} is over your Agent Vault limit${limit ? ` ($${limit} per transaction)` : ""}. Nothing was paid.`, tone: "bad", tripId: b.trip_id, bookingId: b.id }, {
         title: `Blocked: over your limit · ${route} ${price}`,
         body: `Agent Vault blocked the payment for ${route} (${price}) because it's over your limit. Nothing was paid. Raise the limit in Agent Vault if you want Meno to book fares like this.`,
         link: appLink(ctx, "/bookings"),
@@ -713,7 +714,7 @@ export async function runAgent(ctx: RunContext): Promise<{ summary: string; step
     }
     await run(ctx.db, "UPDATE agent_runs SET finished_at = ?, status = 'done', summary = ?, steps = ? WHERE id = ?", [nowIso(), summary, JSON.stringify(ctx.steps), ctx.runId]);
   } catch (e) {
-    summary = `Run failed: ${(e as Error).message}`;
+    summary = `The check stopped early. ${plainError(e)}`;
     await run(ctx.db, "UPDATE agent_runs SET finished_at = ?, status = 'failed', summary = ?, steps = ? WHERE id = ?", [nowIso(), summary, JSON.stringify(ctx.steps), ctx.runId]);
   }
   return { summary, steps: ctx.steps, usedLlm };
