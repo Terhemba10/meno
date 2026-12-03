@@ -6,7 +6,6 @@ import clsx from "clsx";
 import { CheckCircle2, ChevronLeft, ChevronRight, Circle, CircleDashed, ExternalLink } from "lucide-react";
 import { Button, Card, Meter, TrustBadge } from "@/components/ui";
 import { DoneLine, Steps, TelegramPanel } from "@/components/setup/panels";
-import { SelfPanel } from "@/components/setup/self-panel";
 import { CardPanel, VaultPanel } from "@/components/setup/av-panels";
 import { WalletFunding, type BalancesView } from "@/components/setup/wallet-card";
 import { WalletAddressForm } from "@/components/setup/wallet-address-form";
@@ -53,7 +52,6 @@ export function Wizard({
 
   const panels: Record<StepKey, React.ReactNode> = {
     email: <DoneLine>{emailOk ? <>Email confirmed: {email}. Email alerts go here.</> : <>Signed in as {email}. Your alerts arrive on Telegram.</>}</DoneLine>,
-    self: <SelfPanel verified={st("self") === "done"} />,
     vault: <VaultPanel connected={av.connected} accessChosen={av.accessChosen} />,
     card: <CardPanel cardLabel={av.card} limitsConfirmed={av.limitsConfirmed} connected={av.accessChosen} tripMax={tripMax ?? 1200} />,
     telegram: <TelegramPanel done={st("telegram") === "done"} />,

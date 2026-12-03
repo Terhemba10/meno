@@ -118,7 +118,7 @@ export function CardPanel({ cardLabel, limitsConfirmed, connected, tripMax = 120
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="space-y-4">
         <p className="rounded-lg bg-accent-soft p-3 text-sm text-accent-soft-fg">Meno has no card form and never receives your card number or CVV. You type them into Agent Vault only.</p>
-        {!connected && <p className="text-sm text-wait-fg">Connect Agent Vault first (step 3), so Meno can see that your card is there.</p>}
+        {!connected && <p className="text-sm text-wait-fg">Connect Agent Vault first (step 2), so Meno can see that your card is there.</p>}
         <Steps
           items={[
             <>In Agent Vault, go to <strong>Vault → Cards</strong> and click <strong>Add card</strong>.</>,

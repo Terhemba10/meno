@@ -1,6 +1,5 @@
 import {
 Banknote,   Activity,
-  BadgeCheck,
   CalendarCheck,
   CheckCircle2,
   LayoutDashboard,
@@ -26,7 +25,6 @@ export const NAV: NavItem[] = [
   { href: "/fare-watch", label: "Fare watch", title: "Fare watch", icon: LineChart },
   { href: "/bookings", label: "Bookings", title: "Bookings", icon: CalendarCheck },
   { href: "/approvals", label: "Approvals", title: "Approvals", icon: CheckCircle2, badge: "approvals" },
-  { href: "/my-id", label: "My ID", title: "My ID", icon: BadgeCheck },
   { href: "/activity", label: "Activity", title: "Activity", icon: Activity },
   { href: "/spending-rules", label: "Spending rules", title: "Spending rules", icon: ShieldCheck },
   { href: "/pay-nigeria", label: "Pay in Nigeria", title: "Pay in Nigeria", icon: Banknote },

@@ -1,11 +1,10 @@
-import { BadgeCheck, CreditCard, Mail, Plane, Send, ShieldCheck, Wallet, type LucideIcon } from "lucide-react";
+import { CreditCard, Mail, Plane, Send, ShieldCheck, Wallet, type LucideIcon } from "lucide-react";
 
-export type StepKey = "email" | "self" | "vault" | "card" | "telegram" | "wallet" | "trip";
+export type StepKey = "email" | "vault" | "card" | "telegram" | "wallet" | "trip";
 
 /** One-place onboarding: everything is set up from inside Meno, in this order. */
 export const SETUP_STEPS: { key: StepKey; label: string; short: string; icon: LucideIcon; why: string }[] = [
   { key: "email", label: "Confirm your email", short: "Email", icon: Mail, why: "Your sign-in address." },
-  { key: "self", label: "Verify your ID with Self", short: "Verify ID", icon: BadgeCheck, why: "Meno only books for a verified human. The passenger name must match yours." },
   { key: "vault", label: "Connect Agent Vault", short: "Agent Vault", icon: ShieldCheck, why: "Agent Vault holds your card and wallet. Meno only ever gets placeholders." },
   { key: "card", label: "Add a card and limits", short: "Card & limits", icon: CreditCard, why: "Your card stays in Agent Vault. Your limits decide what can be paid." },
   { key: "telegram", label: "Connect Telegram", short: "Telegram", icon: Send, why: "Instant alerts with an Approve button." },

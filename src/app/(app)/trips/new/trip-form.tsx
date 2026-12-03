@@ -157,7 +157,7 @@ export function TripForm({ tripId = null, initial = {}, compact = false, redirec
           <Switch id="overnight" checked={f.allowOvernightChange} onChange={(v) => set("allowOvernightChange", v)} label="Allow overnight airport changes" />
         </div>
         <div className="mt-4">
-          <Field label="Passenger name (as on the passport)" htmlFor="pname" error={errors.passengerName} hint="Leave empty if it's you. If you're Self-verified, Meno checks this matches before booking.">
+          <Field label="Passenger name (as on the passport)" htmlFor="pname" error={errors.passengerName} hint="Leave empty if it's you.">
             <Input id="pname" value={f.passengerName} onChange={(e) => set("passengerName", e.target.value)} autoComplete="name" maxLength={100} />
           </Field>
         </div>

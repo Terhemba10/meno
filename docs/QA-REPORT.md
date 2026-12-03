@@ -162,3 +162,15 @@ No real transaction was made. The switch is off.
 | Textile live price | Works (free, nothing signed) |
 
 Not tested: a firm Textile quote, a real swap and a real transfer.
+
+## Self ID removed (3 December 2026)
+
+The owner could not verify with Self, so it was taken out. Older sections that mention My ID, Self or free checks describe code that no longer exists.
+
+| Check | Result |
+| --- | --- |
+| My ID page, setup step, badges, "Only book when I'm Self-verified" | Removed |
+| Seller | Every caller pays 0.03 USD₮, up to 60 paid requests an hour (automatic tests) |
+| `@selfxyz/agent-sdk` | Removed |
+| ERC-8004 #10176 and Agent Vault | Kept |
+| Automatic tests | 183 pass. Fewer, because the removed code's tests went too. |

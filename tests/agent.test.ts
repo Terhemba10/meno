@@ -133,23 +133,6 @@ describe("agent loop (fixed steps, recorded Agent Vault)", () => {
     expect((await all(db, "SELECT id FROM activity WHERE kind = 'daily_cap_reached'")).length).toBe(1);
   });
 
-  it("case 13: booking blocked when owner requires verification; a name mismatch stops the booking", async () => {
-    const { db, user } = await setup({ only_book_verified: true, av_limit_per_tx: 2000, av_limit_confirm_above: 20 });
-    await createTrip(db, user.id, tripIn());
-    await go(db, user, fares(fare({})));
-    expect(await all(db, "SELECT id FROM bookings")).toHaveLength(0);
-    expect(await one(db, "SELECT id FROM activity WHERE kind = 'booking_stopped_identity'")).not.toBeNull();
-
-    await run(db, "UPDATE users SET self_verified = 1, self_verified_name = 'ADA OBI' WHERE id = ?", [user.id]);
-    await run(db, "UPDATE trips SET passenger_name = 'John Smith'");
-    await go(db, await fresh(db, user.id), fares(fare({})));
-    expect(await all(db, "SELECT id FROM bookings")).toHaveLength(0);
-
-    await run(db, "UPDATE trips SET passenger_name = 'Obi Ada'");
-    await go(db, await fresh(db, user.id), fares(fare({})));
-    expect((await all(db, "SELECT id FROM bookings")).length).toBe(1);
-  });
-
   it("paused → no checks, no payments", async () => {
     const { db, user } = await setup({ paused: true });
     await createTrip(db, user.id, tripIn());
@@ -176,7 +159,6 @@ describe("agent loop with an LLM (scripted)", () => {
       [{ name: "check_fares", args: { trip_id: t.id } }],
       [{ name: "check_fares", args: { trip_id: t.id } }], // a confused model trying to pay twice
       [{ name: "pick_cheapest", args: { trip_id: t.id } }],
-      [{ name: "verify_identity", args: { trip_id: t.id } }],
       [{ name: "prepare_booking", args: { trip_id: t.id } }],
       "Prepared DOH→LOS; waiting for the user's approval.",
     ]);
@@ -187,7 +169,7 @@ describe("agent loop with an LLM (scripted)", () => {
     expect((await one<{ status: string }>(db, "SELECT status FROM bookings"))!.status).toBe("prepared");
   });
 
-  it("the model can't skip the identity check or book an over-budget fare", async () => {
+  it("the model can't book an over-budget fare", async () => {
     const { db, user } = await setup();
     const t = await createTrip(db, user.id, tripIn());
     const llm = scriptedLlm([

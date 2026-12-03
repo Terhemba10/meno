@@ -19,7 +19,6 @@ export const TOKENS = {
 } as const;
 
 export const ERC8004_IDENTITY_REGISTRY = "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432";
-export const SELF_AGENT_REGISTRY = "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944";
 
 /** Buy marketplace flight search, verified 402 price: 23000 (= 0.023, 6 decimals) on Celo mainnet. */
 export const FLIGHTS_X402_URL = "https://gateway.usebuy.ai/v1/travel/flights/search";

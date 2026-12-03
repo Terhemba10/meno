@@ -23,10 +23,6 @@ export default function PrivacyPage() {
           log of what Meno did.
         </li>
         <li>
-          <strong>Self proofs</strong>, if you choose to verify with Self: the proof that you&apos;re a real, unique person, your Self Agent ID, and the name Self confirms
-          (used only to check the passenger name before booking).
-        </li>
-        <li>
           <strong>Your public wallet address</strong>, if you add it, so we can show its balance. It&apos;s a public address, not a key.
         </li>
         <li>
@@ -42,7 +38,7 @@ export default function PrivacyPage() {
         <li>Card numbers or CVV codes.</li>
         <li>Passwords for airline or booking sites.</li>
         <li>Private keys or seed phrases.</li>
-        <li>Photos of your passport or ID, document numbers, or raw passport data. Self reads your document on your own phone and sends us only a proof.</li>
+        <li>Photos of your passport or ID, document numbers, or raw passport data.</li>
       </UL>
       <P>
         Sign-in codes and session tokens are stored only in a scrambled (hashed) form. Meno has no form that asks for card or password details.
@@ -61,7 +57,6 @@ export default function PrivacyPage() {
       <H2>Who else is involved</H2>
       <UL>
         <li>Google, if you choose “Continue with Google” (name and email only).</li>
-        <li>Self, if you verify your identity.</li>
         <li>Agent Vault, which holds your payment details and logins.</li>
         <li>Resend (email delivery) and Telegram (messages).</li>
         <li>Vercel (hosting) and Turso (database).</li>
@@ -72,7 +67,7 @@ export default function PrivacyPage() {
       <H2>Deleting your account</H2>
       <P>
         You can delete your account at any time in <Link href="/settings" className="font-medium text-accent underline">Settings → Delete my account</Link>. This
-        permanently removes your profile, trips, settings, bookings, activity log and Self proofs from Meno. Blockchain transactions can&apos;t be erased by anyone.
+        permanently removes your profile, trips, settings, bookings and activity log from Meno. Blockchain transactions can&apos;t be erased by anyone.
         Your Agent Vault account is separate; manage or delete it with Agent Vault. You can also ask us by email.
       </P>
 

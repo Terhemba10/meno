@@ -5,7 +5,6 @@ import { OnboardingChecklist } from "@/components/onboarding-checklist";
 import { ActivityList } from "@/components/activity-list";
 import { SampleToggle } from "@/components/sample-toggle";
 import { TravelHeader } from "@/components/travel-header";
-import { SelfBanner } from "@/components/self-banner";
 import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
 import { bestFare, hasSample, listActivity, listBookings, listTrips, x402SpentToday } from "@/server/repo";
@@ -42,8 +41,6 @@ export default async function OverviewPage() {
         name={user.name?.split(" ")[0] ?? null}
         line={pending.length ? "A booking is waiting for your approval." : trips.length ? "Meno is watching your fares. You'll hear from us when one fits." : "Tell Meno where and when. It watches the fares for you."}
       />
-
-      {!user.self_verified && <SelfBanner />}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card>

@@ -202,8 +202,6 @@ async function shots(browser, token) {
   await shot(page, "10-spending-rules.png");
   await go(page, "/approvals");
   await shot(page, "11-approvals.png");
-  await go(page, "/my-id");
-  await shot(page, "12-my-id-self.png");
   await go(page, "/settings");
   await shot(page, "13-settings.png");
   const erc = page.getByText("ERC-8004 identity (Celo)").first();
@@ -228,7 +226,7 @@ async function tour(browser, token) {
   await go(page, "/");
   await glide(page, 960, 400, 600);
   await page.waitForTimeout(1500);
-  for (const [, route] of [["Trips", "/trips"], ["Fare watch", "/fare-watch"], ["Activity", "/activity"], ["Wallet", "/wallet"], ["Spending rules", "/spending-rules"], ["My ID", "/my-id"], ["Settings", "/settings"]]) {
+  for (const [, route] of [["Trips", "/trips"], ["Fare watch", "/fare-watch"], ["Activity", "/activity"], ["Wallet", "/wallet"], ["Spending rules", "/spending-rules"], ["Settings", "/settings"]]) {
     const link = page.locator(`nav a[href="${route}"]`).first();
     if (await link.count()) await clickOn(page, link, 800);
     else await go(page, route);

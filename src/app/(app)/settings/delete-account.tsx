@@ -15,7 +15,7 @@ export function DeleteAccount() {
     <Card className="border-bad-dot/40">
       <CardHeader
         title="Delete my account"
-        sub="Permanently removes your profile, trips, settings, bookings, activity and Self proofs from Meno. This can't be undone. Your Agent Vault account is separate."
+        sub="Permanently removes your profile, trips, settings, bookings, and activity from Meno. This can't be undone. Your Agent Vault account is separate."
       />
       {!open ? (
         <Button type="button" variant="danger" onClick={() => setOpen(true)}>

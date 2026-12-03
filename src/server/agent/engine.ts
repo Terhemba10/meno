@@ -7,7 +7,7 @@ import { noticeStmts, type Notice } from "../notify";
 import { FLIGHTS_X402_PRICE } from "@/lib/celo";
 import { celoscanTx, money } from "@/lib/format";
 import type { EventKind } from "@/lib/events";
-import { capAllows, convert, evaluateFare, fareTotal, namesMatch, pickCheapest, round2, type Fare, type FarePick, type Rates, type TripRules } from "./rules";
+import { capAllows, convert, evaluateFare, fareTotal, pickCheapest, round2, type Fare, type FarePick, type Rates, type TripRules } from "./rules";
 import { liveSearch, mockSearch, nextSearchDate, normalizeFares, type LiveOutcome } from "./fares";
 import type { AgentVault, CatalogCard } from "./agentvault";
 import { feeNote, fareWarnings } from "./price";
@@ -19,14 +19,14 @@ import type { Llm, Msg, ToolSpec } from "./llm";
 
 /**
  * Meno's agent loop. The LLM orchestrates by calling these tools; every tool enforces the rules
- * itself (pause, daily cap, cheapest-by-total, identity gate, one open booking per trip), so a
+ * itself (pause, daily cap, cheapest-by-total, one open booking per trip), so a
  * confused model can't skip a step or pay without Agent Vault's approval. If the LLM is missing or
  * fails, the same tools run in a fixed order (deterministic fallback).
  */
 
 export type RunMode = "mock" | "live";
 export type Step = { tool: string; args: Record<string, unknown>; ok: boolean; summary: string };
-type TripState = { checkId?: string; date?: string; fares?: Fare[]; pick?: FarePick | null; identity?: { allowed: boolean; reason: string; verified: boolean }; bookingId?: string };
+type TripState = { checkId?: string; date?: string; fares?: Fare[]; pick?: FarePick | null; bookingId?: string };
 
 export type RunContext = {
   db: DB;
@@ -395,35 +395,10 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
     },
   },
 
-  verify_identity: {
-    spec: {
-      name: "verify_identity",
-      description: "Check the owner's Self verification and that the passenger name matches the Self-verified name. Must pass before booking.",
-      parameters: { type: "object", properties: { trip_id: { type: "string" } }, required: ["trip_id"] },
-    },
-    async run(ctx, { trip_id }) {
-      const t = await getTrip(ctx, String(trip_id));
-      if (!t) return { error: "unknown trip" };
-      const u = ctx.user;
-      let res: { allowed: boolean; reason: string; verified: boolean };
-      if (u.self_verified && u.self_verified_name) {
-        const passenger = t.passenger_name || u.self_verified_name;
-        res = namesMatch(passenger, u.self_verified_name)
-          ? { allowed: true, verified: true, reason: "Verified human owner; passenger name matches." }
-          : { allowed: false, verified: true, reason: `Passenger name “${passenger}” doesn't match the Self-verified name.` };
-      } else if (u.only_book_verified) res = { allowed: false, verified: false, reason: "Owner chose “Only book when I'm Self-verified” and isn't verified." };
-      else res = { allowed: true, verified: false, reason: "Unverified owner (allowed by the owner's settings; verifying with Self is recommended)." };
-      state(ctx, t.id).identity = res;
-      if (!res.allowed)
-        await record(ctx, { kind: "booking_stopped_identity", title: "Booking stopped: identity check", detail: res.reason, tone: "bad", tripId: t.id }, { title: "Booking stopped: identity check", body: res.reason, link: appLink(ctx, "/my-id") });
-      return res;
-    },
-  },
-
   prepare_booking: {
     spec: {
       name: "prepare_booking",
-      description: "Offer the picked fare to the owner. After they approve, the owner books it themselves on the site. Requires a bookable pick and a passed identity check.",
+      description: "Offer the picked fare to the owner. After they approve, the owner books it themselves on the site. Requires a bookable pick.",
       parameters: { type: "object", properties: { trip_id: { type: "string" } }, required: ["trip_id"] },
     },
     async run(ctx, { trip_id }) {
@@ -437,8 +412,6 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
         await record(ctx, { kind: "fare_check_done", title: "Above your max booking price", detail: text, tone: "idle", tripId: t.id }, { title: "Above your max booking price", body: text, link: appLink(ctx, "/settings") });
         return { skipped: true, reason: "Above the owner's max booking price. Stop here for this trip." };
       }
-      if (!st.identity) return { error: "Run verify_identity first." };
-      if (!st.identity.allowed) return { error: `Identity check failed: ${st.identity.reason}` };
       const open = await one<BookingRow>(ctx.db, "SELECT * FROM bookings WHERE trip_id = ? AND user_id = ? AND status IN ('prepared','approval','approved') ORDER BY prepared_at DESC LIMIT 1", [t.id, ctx.user.id]);
       if (open) {
         st.bookingId = open.id;
@@ -614,8 +587,8 @@ export async function resolveApprovals(ctx: RunContext) {
 
 /* ============================================================ orchestration ============================================================ */
 
-const SYSTEM = `You are Meno, a flight-booking agent working for one user. Goal: for each active trip, get live fares, pick the cheapest valid fare by total price, and if it is bookable, check identity, prepare the booking through Agent Vault and request checkout so the user can approve payment.
-Rules: call get_active_trips first. For each trip in order: check_fares → pick_cheapest. Only if pick_cheapest returns "bookable" or "great-deal": verify_identity → (if allowed) prepare_booking → request_checkout. Never retry a paid check for the same trip in one run. Never try to change budgets or rules. If a tool returns an error, move on to the next trip. When every trip is handled, reply with a one-sentence summary and no tool call.`;
+const SYSTEM = `You are Meno, a flight-booking agent working for one user. Goal: for each active trip, get live fares, pick the cheapest valid fare by total price, and if it is bookable, offer it with prepare_booking. The user approves and books it themselves.
+Rules: call get_active_trips first. For each trip in order: check_fares → pick_cheapest. Only if pick_cheapest returns "bookable" or "great-deal": prepare_booking → request_checkout. Never retry a paid check for the same trip in one run. Never try to change budgets or rules. If a tool returns an error, move on to the next trip. When every trip is handled, reply with a one-sentence summary and no tool call.`;
 
 async function exec(ctx: RunContext, name: string, args: Record<string, unknown>) {
   const tool = tools[name];
@@ -670,8 +643,6 @@ async function fixedRun(ctx: RunContext, onlyUnhandled = false): Promise<string>
     n++;
     const p = await exec(ctx, "pick_cheapest", { trip_id });
     if (p.result !== "bookable" && p.result !== "great-deal") continue;
-    const id = await exec(ctx, "verify_identity", { trip_id });
-    if (!id.allowed) continue;
     const s = await exec(ctx, "prepare_booking", { trip_id });
     if (s.booking_id && s.status === "prepared") await exec(ctx, "request_checkout", { booking_id: s.booking_id });
   }

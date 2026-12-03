@@ -2,7 +2,7 @@
 
 **Meno remembers to book your flight.** It watches fares for any route, picks the cheapest one inside your budget, and asks you on Telegram and email. You tap **Approve**, then book on the site yourself. It pays for fare data from your own **Agent Vault** wallet and never sees your card or password.
 
-Built for Celo's *Agents Open for Business* hackathon. Meno enters two tracks: **Agent Vault** (Self Labs) and **Stablecoin Corridors** (Textile FX). It also uses Self Agent ID.
+Built for Celo's *Agents Open for Business* hackathon. Meno enters two tracks: **Agent Vault** (Self Labs) and **Stablecoin Corridors** (Textile FX).
 
 ## Who it's for
 - It's 10 pm, you're home tired after work, and your December trip slipped your mind. At 11:40 pm Telegram buzzes: *"Doha → Lagos, Dec 20, 23:40, $1,080, cheapest this week. Approve?"*
@@ -29,7 +29,6 @@ Built for Celo's *Agents Open for Business* hackathon. Meno enters two tracks: *
 | $40 limit block | Agent Vault refused a $77 hotel with `limit_reached`. Test — Booking.com automation since disabled (terms A15.2). |
 | Second-user test | [QA report](docs/QA-REPORT.md): another person signed in and connected their own Agent Vault. No payment. |
 | x402 seller endpoint | [`POST /api/x402/fare-check`](https://meno-sand.vercel.app/agents). No sale yet. |
-| Self Agent ID changes the product | [`src/server/seller/seller.ts`](src/server/seller/seller.ts): free checks per person, or refused. Tests: [`tests/seller.test.ts`](tests/seller.test.ts) |
 
 ## Pay in Nigeria (Stablecoin Corridors, Textile FX)
 
@@ -56,11 +55,7 @@ Honest notes: no real payment has been made yet. [Textile's terms](https://app.t
 
 Rules and examples: [/agents](https://meno-sand.vercel.app/agents).
 
-| Caller | Rule |
-| --- | --- |
-| Valid Self Agent ID | 5 free checks a day **per person** (all their agents share them), then 0.03 USD₮ |
-| No Self Agent ID | Always 0.03 USD₮, up to 10 paid requests an hour |
-| Fake, old or reused proof | Refused (401) |
+Every caller pays 0.03 USD₮ for each answer, up to 60 paid requests an hour.
 
 - Meno sells its own analysis: one pick, price drops and the 14-day low. It credits the source (MrScraper data, bought through Buy). The list of fares isn't sold, because the reselling terms are unclear.
 - Payments go to Meno's agent wallet through Celo's x402 facilitator. No fares means no charge.
@@ -77,17 +72,6 @@ Meno finds the deal, checks your max booking price and asks Approve or Decline. 
 On 2 December 2026 we tested Booking.com sign-in and one hotel page through Agent Vault. We had not read Booking.com's terms first. [Section A15.2](https://www.booking.com/content/terms.html) forbids automated assistants without written permission, for sign-in, search and booking.
 
 On 3 December 2026 we removed all of it. Meno can no longer open, read or fill in any website. The old log entries are kept and marked "test — Booking.com automation since disabled (terms A15.2)". No booking was made with it.
-
-## How judges can test Self Agent ID
-1. Open **https://meno-sand.vercel.app** and sign up with **Continue with Google**.
-2. Go to **My ID**, choose **Passport** (or an EU ID card / Aadhaar), then **Verify with Self**.
-3. Scan the QR code with the **Self app** (or tap *Open in the Self app* on your phone) and hold your document to the phone so it reads the chip.
-4. Keep the page open: it turns **Verified human owner ✓** by itself. Your Self Agent ID appears in the sidebar and on My ID.
-5. Click **Send a signed test request**: Meno signs a request with your Self Agent ID and Meno's public verifier (`POST /api/self/verify`) checks the signature against the Self registry on Celo.
-
-What it changes: Meno signs its requests with your Self Agent ID and checks that the trip's passenger name matches your Self-verified name before booking. Unverified owners can still use Meno (labelled *Unverified owner*); **Settings → Only book when I'm Self-verified** makes it required.
-
-Privacy: Meno keeps only Self's proof result, your Self Agent ID and your verified name. It never sees or stores document numbers, photos or birth dates. Coverage: [Self's map](https://map.self.xyz) (passports from many countries; ID cards: EU and Aadhaar).
 
 ## Wallets and on-chain identity (Celo mainnet)
 | Role | Address | |

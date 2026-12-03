@@ -341,35 +341,3 @@ export async function saveReferenceAction(id: string, ref: string): Promise<{ ok
   revalidatePath("/bookings");
   return ok ? { ok, message: "Saved." } : { ok, message: "That doesn't look like a booking reference." };
 }
-
-/* ---------------- Self Agent ID (Phase 6) ---------------- */
-
-export async function startSelfAction(): Promise<{ ok: true; scanUrl: string; deepLink: string; expiresAt: string } | { ok: false; message: string }> {
-  const user = await requireUser();
-  try {
-    const r = await (await import("@/server/self")).startRegistration(await db(), user);
-    return { ok: true, ...r };
-  } catch {
-    return { ok: false, message: "Self couldn't start just now. Try again in a minute." };
-  }
-}
-
-export async function disconnectSelfAction() {
-  const user = await requireUser();
-  await (await import("@/server/self")).disconnectSelf(await db(), user.id);
-  await logActivity(await db(), user.id, { kind: "account_self_verified", title: "Self ID disconnected", detail: "Meno no longer signs requests with your Self Agent ID.", tone: "idle" });
-  revalidatePath("/", "layout");
-}
-
-/** Signs a real request with the user's Self Agent ID and sends it to Meno's public verifier. */
-export async function signedTestRequestAction(): Promise<{ valid: boolean; detail: string }> {
-  const user = await requireUser();
-  const { signRequest } = await import("@/server/self");
-  const url = `${(process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "")}/api/self/verify`;
-  const body = JSON.stringify({ hello: "from Meno", at: new Date().toISOString() });
-  const headers = await signRequest(user, "POST", url, body);
-  if (!headers) return { valid: false, detail: "Verify with Self first." };
-  const res = await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body, cache: "no-store" });
-  const j = (await res.json().catch(() => ({}))) as { valid?: boolean; agentId?: string; error?: string };
-  return j.valid ? { valid: true, detail: `Signature valid · Self Agent ID #${j.agentId} · human-backed on Celo` } : { valid: false, detail: j.error ?? `HTTP ${res.status}` };
-}

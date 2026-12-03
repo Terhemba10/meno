@@ -3,7 +3,6 @@
 /**
  * Setup step panels, shared by Get started, My ID, Wallet and Settings.
  * PHASE 2 = UI only. Every "Simulate" button is MOCK and is replaced by real detection:
- *  - Self: @selfxyz/agent-sdk requestRegistration() QR + waitForCompletion() polling (Phase 6)
  *  - Agent Vault: OAuth sign-in, then get_token_catalog polling for cards/logins/wallets (Phase 4)
  */
 import { useEffect, useState, type ReactNode } from "react";

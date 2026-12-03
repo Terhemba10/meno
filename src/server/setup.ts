@@ -13,7 +13,6 @@ export async function setupState(db: DB, user: UserRow): Promise<Record<StepKey,
   const [trips, bal] = await Promise.all([countRealTrips(db, user.id), user.wallet_address ? walletBalances(user.wallet_address) : null]);
   const done: Record<StepKey, boolean> = {
     email: true,
-    self: !!user.self_verified,
     vault: !!user.av_connected,
     card: !!user.av_card_label && !!user.av_limits_confirmed,
     telegram: !!user.telegram_chat_id,

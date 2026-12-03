@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { capAllows, classify, convert, evaluateFare, inNightWindow, localToUtc, namesMatch, pickCheapest, type Fare, type TripRules } from "@/server/agent/rules";
+import { capAllows, classify, convert, evaluateFare, inNightWindow, localToUtc, pickCheapest, type Fare, type TripRules } from "@/server/agent/rules";
 
 const rules: TripRules = {
   minPrice: 850, maxPrice: 1200, currency: "USD", maxStops: 1, maxLayoverH: 8, allowOvernightChange: false,
@@ -81,13 +81,7 @@ describe("night window uses the departure airport's local time (case 10)", () =>
   });
 });
 
-describe("identity and cap helpers (cases 12, 13)", () => {
-  it("passenger name must match the Self-verified name", () => {
-    expect(namesMatch("Ada Obi", "OBI ADA")).toBe(true);
-    expect(namesMatch("Adá  Obi", "ada obi")).toBe(true);
-    expect(namesMatch("Ada Obi", "Ada Okafor")).toBe(false);
-    expect(namesMatch("", "Ada Obi")).toBe(false);
-  });
+describe("cap helper (case 12)", () => {
   it("the daily cap allows checks only while they fit", () => {
     expect(capAllows(0.207, 0.023, 0.25)).toBe(true); // 0.230
     expect(capAllows(0.23, 0.023, 0.25)).toBe(false); // 0.253

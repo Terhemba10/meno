@@ -17,8 +17,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       profile={{
         name: user.name || user.email.split("@")[0],
         email: user.email,
-        verifiedHuman: !!user.self_verified,
-        selfAgentId: user.self_agent_id ?? undefined,
         erc8004Registered: !!process.env.MENO_ERC8004_AGENT_ID,
       }}
     >

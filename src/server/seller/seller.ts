@@ -1,9 +1,8 @@
 import "server-only";
-import { createHash, createHmac } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { declareDiscoveryExtension } from "@x402/extensions/bazaar";
 import { declareBuilderCodeExtension } from "@x402/extensions/builder-code";
-import { SelfAgentVerifier } from "@selfxyz/agent-sdk";
 import { ATTRIBUTION_TAG, MENO_AGENT_WALLET, TOKENS } from "@/lib/celo";
 import { airportByCode } from "../airports";
 import { all, nowIso, one, run, type DB } from "../db";
@@ -13,19 +12,14 @@ import { describeFare, historyNote, type PastCheck, type PublicFare } from "../a
 /**
  * Meno sells its own ANALYSIS of fares to other agents: one pick, a price-drop signal and a 14-day low, with credit
  * to the source. Never the raw list of fares (the source's terms on reselling are unclear) (x402 on Celo, USD₮, paid to Meno's registered agent wallet).
- * Self Agent ID decides how a caller is treated:
- *   valid proof  → 5 free checks per day PER HUMAN (all agents of one person share them), then 0.03 USD₮
- *   no proof     → always 0.03 USD₮, 10 requests an hour
- *   bad proof    → refused (never silently treated as "no proof")
+ * Every caller pays the same: 0.03 USD₮, up to 60 paid requests an hour.
  * Meno's own money is protected: answers come from a 15-minute cache; a fresh upstream check happens only
  * inside the owner's daily upstream cap (0 = never).
  */
 export const PRICE_ATOMIC = "30000"; // 0.03 USD₮ (6 decimals)
 export const PRICE_USD = 0.03;
-export const FREE_PER_DAY = 5;
 export const CACHE_MS = 15 * 60_000;
-export const PROOF_MAX_AGE_MS = 5 * 60_000;
-export const LIMITS = { unverifiedPerHour: 10, verifiedPerHour: 60, probesPerHour: 60 };
+export const LIMITS = { paidPerHour: 60, probesPerHour: 60 };
 export const SELLER_PATH = "/api/x402/fare-check";
 export const NETWORK = "eip155:42220";
 export const MAX_BODY = 4_000;
@@ -72,7 +66,6 @@ export type Settle = { success: boolean; transaction?: string; payer?: string; e
 export type Ports = {
   verify: (payload: unknown, req: Requirement) => Promise<Verify>;
   settle: (payload: unknown, req: Requirement) => Promise<Settle>;
-  proof: (a: { signature: string; timestamp: string; method: string; url: string; body: string; keytype?: string; agentKey?: string }) => Promise<{ valid: boolean; nullifier: bigint; agentId: bigint; error?: string }>;
   /** one fresh upstream check, paid by the owner's own Agent Vault wallet. Null when it can't. */
   upstream: (q: { from: string; to: string; date: string }) => Promise<Fare[] | null>;
   now: () => number;
@@ -89,12 +82,6 @@ export function livePorts(upstream: Ports["upstream"]): Ports {
   return {
     verify: (p, r) => f.verify(p as never, r as never),
     settle: (p, r) => f.settle(p as never, r as never),
-    proof: async (a) => {
-      // a limit of 0 would hide WHO the human is (nullifier 0), so it is set high instead; Meno counts per human itself
-      const v = SelfAgentVerifier.create().network("mainnet").sybilLimit(1000).maxAge(PROOF_MAX_AGE_MS).replayProtection(false).build();
-      const r = await v.verify(a);
-      return { valid: r.valid, nullifier: r.nullifier, agentId: r.agentId, error: r.error };
-    },
     upstream,
     now: () => Date.now(),
   };
@@ -109,12 +96,12 @@ const mac = (purpose: string, v: string) => {
 const dayOf = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 /** Adds one if still below the limit. Two requests at once can't both take the last one. */
-async function take(db: DB, table: "seller_quota" | "seller_rate" | "seller_upstream", k: string, slot: string, limit: number) {
+async function take(db: DB, table: "seller_rate" | "seller_upstream", k: string, slot: string, limit: number) {
   if (limit < 1) return false;
   const r = await run(db, `INSERT INTO ${table} (k, slot, used) VALUES (?, ?, 1) ON CONFLICT(k, slot) DO UPDATE SET used = used + 1 WHERE used < ?`, [k, slot, limit]);
   return r.changes === 1;
 }
-const giveBack = (db: DB, table: "seller_quota" | "seller_upstream", k: string, slot: string) => run(db, `UPDATE ${table} SET used = MAX(0, used - 1) WHERE k = ? AND slot = ?`, [k, slot]);
+const giveBack = (db: DB, k: string, slot: string) => run(db, `UPDATE seller_upstream SET used = MAX(0, used - 1) WHERE k = ? AND slot = ?`, [k, slot]);
 
 export async function upstreamCap(db: DB) {
   const v = Number((await one<{ value: string }>(db, "SELECT value FROM app_kv WHERE key = 'seller:upstream_cap'"))?.value ?? 0);
@@ -185,49 +172,15 @@ export async function handleFareCheck(db: DB, ports: Ports, r: { headers: Header
   const ip = mac("ip", r.ip);
   if (Buffer.byteLength(r.body) > MAX_BODY) return { status: 413, body: { error: "The body is too large." } };
 
-  /* 1. who is asking? */
-  const signature = r.headers.get("x-self-agent-signature"), timestamp = r.headers.get("x-self-agent-timestamp");
-  const claimsProof = [...r.headers.keys()].some((k) => k.toLowerCase().startsWith("x-self-agent-"));
-  let human: string | null = null;
-  if (claimsProof) {
-    if (!(await take(db, "seller_rate", `proof:${ip}`, hour, LIMITS.verifiedPerHour * 2))) return limited("Too many requests. Try again in an hour.");
-    if (!signature || !timestamp) return { status: 401, body: { error: "Incomplete Self Agent ID headers." } };
-    const ts = Number(timestamp);
-    if (!/^\d{13}$/.test(timestamp) || Math.abs(now - ts) > PROOF_MAX_AGE_MS) return { status: 401, body: { error: "The Self Agent ID proof is too old. Sign each request again." } };
-    const p = await ports.proof({ signature, timestamp, method: "POST", url: r.url, body: r.body, keytype: r.headers.get("x-self-agent-keytype") ?? undefined, agentKey: r.headers.get("x-self-agent-key") ?? undefined }).catch(() => null);
-    if (!p) return { status: 503, body: { error: "Couldn't check Self Agent ID just now. Nothing was charged." } };
-    if (!p.valid || p.nullifier === BigInt(0)) return { status: 401, body: { error: "Self Agent ID proof refused.", reason: p.error ?? "No human behind this agent." } };
-    // replay protection shared by all servers (the SDK's own list lives in one process only)
-    const seen = createHash("sha256").update(signature.toLowerCase()).digest("hex");
-    const first = await run(db, "INSERT INTO seller_replays (sig, expires) VALUES (?, ?) ON CONFLICT DO NOTHING", [seen, new Date(now + 2 * PROOF_MAX_AGE_MS).toISOString()]);
-    if (first.changes !== 1) return { status: 401, body: { error: "This signed request was already used. Sign each request again." } };
-    await run(db, "DELETE FROM seller_replays WHERE expires < ?", [new Date(now).toISOString()]);
-    human = mac("human", p.nullifier.toString());
-    if (!(await take(db, "seller_rate", `human:${human}`, hour, LIMITS.verifiedPerHour))) return limited("Too many requests for this person's agents. Try again in an hour.");
-  }
-
-  /* 2. what do they want? */
+  /* 1. what do they want? */
   const input = parseInput(r.body, now);
   if (!input.ok) return { status: 400, body: { error: input.error } };
   const q = input.q;
   const payHeader = r.headers.get("payment-signature");
-  if (!human && !(await take(db, "seller_rate", `${payHeader ? "pay" : "probe"}:${ip}`, hour, payHeader ? LIMITS.unverifiedPerHour : LIMITS.probesPerHour)))
-    return limited(payHeader ? "10 requests an hour without Self Agent ID. Verify with Self for more." : "Too many requests. Try again in an hour.");
+  if (!(await take(db, "seller_rate", `${payHeader ? "pay" : "probe"}:${ip}`, hour, payHeader ? LIMITS.paidPerHour : LIMITS.probesPerHour))) return limited("Too many requests. Try again in an hour.");
 
-  /* 3. free (verified humans) */
-  const day = dayOf(now);
-  if (human && !payHeader && (await take(db, "seller_quota", human, day, FREE_PER_DAY))) {
-    const got = await getFares(db, ports, q, now);
-    if (!got) {
-      await giveBack(db, "seller_quota", human, day);
-      return noData();
-    }
-    const used = (await one<{ used: number }>(db, "SELECT used FROM seller_quota WHERE k = ? AND slot = ?", [human, day]))?.used ?? FREE_PER_DAY;
-    return { status: 200, body: { ...result(q, got), paid: false, selfVerified: true, freeLeftToday: Math.max(0, FREE_PER_DAY - used) } };
-  }
-
-  /* 4. paid */
-  if (!payHeader) return ask402(human ? "Your 5 free checks for today are used. Payment required" : undefined);
+  /* 2. paid */
+  if (!payHeader) return ask402();
   if (!paymentsOpen()) return { status: 503, body: { error: "Payments aren't open yet. Nothing was charged." } };
   let payload: { accepted?: Partial<Requirement>; payload?: { authorization?: { from?: string; nonce?: string } } };
   try {
@@ -239,7 +192,7 @@ export async function handleFareCheck(db: DB, ports: Ports, r: { headers: Header
   const same = !!a && a.scheme === req.scheme && a.network === req.network && a.amount === req.amount && a.asset?.toLowerCase() === req.asset.toLowerCase() && a.payTo?.toLowerCase() === req.payTo.toLowerCase();
   if (!same || !auth?.nonce || !auth.from) return ask402("The payment doesn't match the price, token or receiver");
   const payer = mac("payer", auth.from.toLowerCase());
-  if (!human && !(await take(db, "seller_rate", `payer:${payer}`, hour, LIMITS.unverifiedPerHour))) return limited("10 requests an hour without Self Agent ID. Verify with Self for more.");
+  if (!(await take(db, "seller_rate", `payer:${payer}`, hour, LIMITS.paidPerHour))) return limited("Too many requests. Try again in an hour.");
   // a payer whose payment failed to settle can't make Meno buy more data today
   if (await one(db, "SELECT nonce FROM seller_payments WHERE payer = ? AND status = 'failed' AND at > ?", [payer, new Date(now - 86_400_000).toISOString()])) return { status: 403, body: { error: "An earlier payment from this wallet failed. Try again tomorrow." } };
 
@@ -273,10 +226,10 @@ export async function handleFareCheck(db: DB, ports: Ports, r: { headers: Header
     return ask402("The payment didn't settle");
   }
   await run(db, "UPDATE seller_payments SET status = 'settled', tx = ? WHERE nonce = ?", [s.transaction ?? null, nonce]);
-  return { status: 200, body: { ...result(q, got), paid: true, selfVerified: !!human, transaction: s.transaction ?? null }, headers: { "PAYMENT-RESPONSE": b64(s) } };
+  return { status: 200, body: { ...result(q, got), paid: true, transaction: s.transaction ?? null }, headers: { "PAYMENT-RESPONSE": b64(s) } };
 }
 
-const noData = (): Answer => ({ status: 409, body: { error: "No fresh fares for this route and date right now. Nothing was charged and no free check was used." }, headers: { "Retry-After": "900" } });
+const noData = (): Answer => ({ status: 409, body: { error: "No fresh fares for this route and date right now. Nothing was charged." }, headers: { "Retry-After": "900" } });
 function result(q: { from: string; to: string; date: string }, got: { analysis: Analysis; at: string; fresh: boolean }) {
   return {
     route: `${q.from}-${q.to}`,
@@ -296,7 +249,7 @@ async function getFares(db: DB, ports: Ports, q: { from: string; to: string; dat
   // reserved BEFORE buying: many callers at once can never pass the owner's cap
   if (!(await take(db, "seller_upstream", "owner", day, await upstreamCap(db)))) return null;
   const fares = await ports.upstream(q).catch(() => undefined);
-  if (fares === null) await giveBack(db, "seller_upstream", "owner", day); // nothing was bought
+  if (fares === null) await giveBack(db, "owner", day); // nothing was bought
   if (!fares?.length) return null;
   const analysis = await putCache(db, q, fares, now);
   return analysis ? { analysis, at: new Date(now).toISOString(), fresh: true } : null;

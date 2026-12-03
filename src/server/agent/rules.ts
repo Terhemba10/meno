@@ -131,23 +131,6 @@ export function pickCheapest(fares: Fare[], r: TripRules, rates: Rates): FarePic
   return { fare: best.fare, total, classification: classify(total, r), verdicts };
 }
 
-/** Passenger name check against the Self-verified name (case, accents, order and extra spaces ignored). */
-export function namesMatch(passenger: string, verified: string): boolean {
-  const norm = (s: string) =>
-    s
-      .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
-      .toUpperCase()
-      .replace(/[^A-Z ]/g, " ")
-      .split(/\s+/)
-      .filter(Boolean)
-      .sort()
-      .join(" ");
-  const a = norm(passenger);
-  const b = norm(verified);
-  return a.length > 0 && a === b;
-}
-
 /** Daily x402 cap: is there room for one more paid check? */
 export function capAllows(spentToday: number, price: number, cap: number) {
   return round2((spentToday + price) * 1000) / 1000 <= cap + 1e-9;

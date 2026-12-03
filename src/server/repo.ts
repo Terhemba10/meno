@@ -264,7 +264,6 @@ const SETTINGS: Record<string, (v: unknown) => unknown> = {
   summary_time: (v) => (typeof v === "string" && TIME.test(v) ? v : undefined),
   send_everything: bool,
   llm_provider: (v) => (v === "gemini" || v === "anthropic" ? v : undefined),
-  only_book_verified: bool,
   auto_checks_per_day: (v) => (v !== "" && v !== null && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 10 ? Number(v) : undefined),
   max_booking_usd: (v) => (v === null || v === "" ? null : Number.isFinite(Number(v)) && Number(v) >= 1 && Number(v) <= 100_000 ? Math.round(Number(v) * 100) / 100 : undefined),
   wallet_address: (v) => (v === null || v === "" ? null : typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v.trim()) ? v.trim() : undefined),
