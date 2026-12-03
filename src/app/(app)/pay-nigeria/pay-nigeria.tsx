@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Button, Card, CardHeader, type Tone } from "@/components/ui";
 import { Field, Input, inputCls } from "@/components/forms";
-import { addRecipientAction, advancePayoutAction, cancelPayoutAction, quoteAction, removeRecipientAction, requestPayoutAction, savePayoutLimitAction } from "../actions";
+import { addRecipientAction, advancePayoutAction, cancelPayoutAction, pausePaymentsAction, quoteAction, removeRecipientAction, requestPayoutAction, savePayoutLimitAction } from "../actions";
 
 type Person = { id: string; name: string; address: string; note: string };
 type Pay = { id: string; name: string; stage: string; detail: string; sell: string; buy: string; approveTx: string | null; swapTx: string | null; sendTx: string | null; token: string | null };
@@ -14,7 +14,7 @@ const LABEL: Record<string, [string, Tone]> = {
 };
 const RUN = ["approved", "approving", "ready", "swapping", "swapped", "sending"];
 
-export function PayNigeria({ available, on, limit, used, people, pays }: { on: boolean; limit: number; used: string; people: Person[]; pays: Pay[]; available: string | null }) {
+export function PayNigeria({ available, on, live, paused, limit, used, people, pays }: { on: boolean; limit: number; used: string; people: Person[]; pays: Pay[]; available: string | null; live: boolean; paused: boolean }) {
   const router = useRouter();
   const [who, setWho] = useState("");
   const [kind, setKind] = useState("NGN");
@@ -25,6 +25,7 @@ export function PayNigeria({ available, on, limit, used, people, pays }: { on: b
   const [limMsg, setLimMsg] = useState("");
   const [p, setP] = useState({ name: "", address: "", note: "" });
   const [pMsg, setPMsg] = useState("");
+  const [pauseMsg, setPauseMsg] = useState("");
   const [busy, go] = useTransition();
   const running = pays.find((x) => RUN.includes(x.stage))?.id;
   const waiting = pays.some((x) => x.stage === "asked");
@@ -48,6 +49,18 @@ export function PayNigeria({ available, on, limit, used, people, pays }: { on: b
   const name = people.find((x) => x.id === who)?.name ?? "They";
   return (
     <div className="space-y-6">
+      {live && (
+        <Card className={paused ? "border-wait-dot/50" : undefined}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="flex items-center gap-2 font-semibold">Payments <Badge tone={paused ? "wait" : "ok"}>{paused ? "Paused" : "On"}</Badge></p>
+              <p className="mt-1 text-sm text-muted">{paused ? "Nothing can be sent until you resume." : "You approve every payment. A payment that has already swapped will still finish."}</p>
+            </div>
+            <Button type="button" variant={paused ? "primary" : "danger"} disabled={busy} onClick={() => go(async () => { setPauseMsg((await pausePaymentsAction(!paused)).message); router.refresh(); })}>{paused ? "Resume payments" : "Pause payments"}</Button>
+          </div>
+          <p role="status" className="text-sm">{pauseMsg}</p>
+        </Card>
+      )}
       <Card>
         <CardHeader title="Send a payment" action={<p className="text-sm font-semibold">{available === null ? "Balance not read" : `Available: ${available} USD₮`}</p>} sub={`Used today: ${used} of ${limit} USD₮.`} />
         <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); go(async () => { setMsg((await requestPayoutAction({ recipientId: who, kind, amount })).message); router.refresh(); }); }}>

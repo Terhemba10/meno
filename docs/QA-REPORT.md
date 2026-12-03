@@ -183,6 +183,6 @@ The owner could not verify with Self, so it was taken out. Older sections that m
 | Problem found | After the swap, an old balance was read and Meno stopped. Nothing was lost. |
 | Fix | Meno waits until Celo's server has caught up, then reads again (3 new tests) |
 | Transfer | Sent once, with a one-time script, after the owner's yes. No second swap. |
-| Automatic tests | 186 pass |
+| Automatic tests | 195 pass |
 
 Not tested: the fixed flow with a second real payment.

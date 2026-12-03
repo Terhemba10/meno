@@ -3,7 +3,7 @@ import { fromDataSuffix } from "@celo/attribution-tags";
 import { all, one, openMemory, run } from "@/server/db";
 import { upsertUser, type UserRow } from "@/server/auth/sessions";
 import { approvalById, decide } from "@/server/approvals";
-import { addRecipient, advancePayout, approvePayout, cancelPayout, CNGN, parseAmount, payoutByToken, REACTOR, requestPayout, setDailyLimit, show, USDT, WALLET, type Payout, type PayoutPort, type Receipt } from "@/server/payout/payout";
+import { addRecipient, advancePayout, approvePayout, cancelPayout, CNGN, parseAmount, payoutByToken, REACTOR, requestPayout, setDailyLimit, setPaymentsPaused, show, USDT, WALLET, type Payout, type PayoutPort, type Receipt } from "@/server/payout/payout";
 import { livePayoutPort, readFirm, readPreview, tagged } from "@/server/payout/live";
 
 const MUM = "0x74e934471c5f603592baa1283e6a030a978a4f17";
@@ -183,6 +183,38 @@ describe("asking and limits", () => {
       expect(f.signed).toEqual([]);
       process.env.LIVE_PAYOUTS = "1";
     }
+  });
+});
+
+describe("the Pause payments button", () => {
+  it("paused: can't ask, and an old approval can't start; resumed: works again", async () => {
+    const { db, user, f, ask, row } = await setup();
+    await ask();
+    await setPaymentsPaused(db, true);
+    expect(await approvePayout(db, user, (await row())!.id)).toMatch(/paused/);
+    expect((await ask()).message).toMatch(/paused/);
+    expect(f.signed).toEqual([]);
+    await setPaymentsPaused(db, false);
+    expect((await ask()).ok).toBe(true);
+  });
+  it("paused after the yes, also while the price is being asked: no swap", async () => {
+    const a = await setup();
+    const id = await a.go();
+    await setPaymentsPaused(a.db, true);
+    expect((await advancePayout(a.db, a.f.p, id))!.stage).toBe("stopped");
+    expect(a.f.signed).toEqual([]);
+    const b = await setup();
+    const firm = b.f.p.firm;
+    b.f.p.firm = async (k, n) => { await setPaymentsPaused(b.db, true); return firm(k, n); };
+    expect((await advancePayout(b.db, b.f.p, await b.go()))!.stage).toBe("stopped");
+    expect(b.f.distinct("swap")).toBe(0);
+  });
+  it("paused after the swap: the naira still reaches the person, once", async () => {
+    const { db, f, go } = await setup();
+    const send = f.p.signSwap;
+    f.p.signSwap = async (t, d) => { const s = await send(t, d); await setPaymentsPaused(db, true); return s; };
+    expect((await advancePayout(db, f.p, await go()))!.stage).toBe("done");
+    expect(f.distinct("send")).toBe(1);
   });
 });
 

@@ -313,6 +313,14 @@ export async function cancelPayoutAction(id: string) {
   await (await payout()).cancelPayout(await db(), user.id, id);
   revalidatePath("/pay-nigeria");
 }
+export async function pausePaymentsAction(pause: boolean): Promise<{ ok: boolean; message: string }> {
+  const user = await requireUser();
+  if (!isOwner(user.email)) return { ok: false, message: "Only the owner can change this." };
+  await (await payout()).setPaymentsPaused(await db(), pause === true);
+  await logActivity(await db(), user.id, { kind: "settings_changed", title: pause === true ? "Payments paused" : "Payments resumed", detail: "Pay in Nigeria", tone: pause === true ? "idle" : "watch" });
+  revalidatePath("/pay-nigeria");
+  return { ok: true, message: pause === true ? "Paused." : "Payments are on." };
+}
 export async function savePayoutLimitAction(n: number): Promise<{ ok: boolean; message: string }> {
   const user = await requireUser();
   if (!isOwner(user.email)) return { ok: false, message: "Only the owner can change this." };

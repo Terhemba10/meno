@@ -26,6 +26,10 @@ export const MAX_LIMIT = 50;
 export const SLIP_BPS = 100n;
 
 export const payoutsOn = () => process.env.LIVE_PAYOUTS === "1";
+/** The owner's own Pause button. Paused: no new payment, and one that hasn't swapped yet stops. */
+export const paymentsPaused = async (db: DB) => (await one<{ value: string }>(db, "SELECT value FROM app_kv WHERE key = 'payout:paused'"))?.value === "1";
+export const setPaymentsPaused = (db: DB, on: boolean) =>
+  run(db, "INSERT INTO app_kv (key, value, updated_at) VALUES ('payout:paused', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", [on ? "1" : "0", nowIso()]);
 export const isOwner = (u: Pick<UserRow, "email">) => !!process.env.OWNER_EMAIL && u.email === process.env.OWNER_EMAIL.trim().toLowerCase();
 
 export type Stage = "asked" | "approved" | "approving" | "ready" | "swapping" | "swapped" | "sending" | "done" | "declined" | "stopped" | "check";
@@ -108,6 +112,7 @@ export async function requestPayout(db: DB, port: PayoutPort, user: UserRow, f: 
   const no = (message: string) => ({ ok: false, message });
   if (!isOwner(user)) return no("Only the owner can send for now.");
   if (user.paused) return no("Meno is paused. Resume it first.");
+  if (await paymentsPaused(db)) return no("Payments are paused. Resume them first.");
   if (f.kind !== "USDT" && f.kind !== "NGN") return no("Choose USD₮ or naira.");
   const amount = parseAmount(f.amount.trim());
   if (!amount) return no("Enter an amount, like 2 or 2000.");
@@ -148,6 +153,7 @@ export async function approvePayout(db: DB, user: UserRow, id: string): Promise<
     return why;
   };
   if (!payoutsOn()) return stop("Real payments are switched off.");
+  if (await paymentsPaused(db)) return stop("Payments are paused.");
   if (!isOwner(user) || user.paused) return stop(user.paused ? "Meno is paused." : "Only the owner can send for now.");
   const limit = (await dailyLimit(db)) * 1_000_000;
   const r = await run(
@@ -193,8 +199,8 @@ async function step(db: DB, port: PayoutPort, p: Payout): Promise<boolean> {
   const user = (await one<UserRow>(db, "SELECT * FROM users WHERE id = ?", [p.user_id]))!;
   const cap = BigInt(p.max_sell), min = BigInt(p.min_buy);
   // before the swap is signed, the switch, pause and limit can still stop everything
-  if (["approved", "approving", "ready"].includes(p.stage) && (!payoutsOn() || user.paused || !isOwner(user))) {
-    await stop(db, p, payoutsOn() ? "Meno was paused. Nothing was swapped." : "Real payments were switched off. Nothing was swapped.");
+  if (["approved", "approving", "ready"].includes(p.stage) && (!payoutsOn() || user.paused || !isOwner(user) || (await paymentsPaused(db)))) {
+    await stop(db, p, payoutsOn() ? "Payments were paused. Nothing was swapped." : "Real payments were switched off. Nothing was swapped.");
     return true;
   }
 
@@ -226,6 +232,8 @@ async function step(db: DB, port: PayoutPort, p: Payout): Promise<boolean> {
     if (q.to.toLowerCase() !== REACTOR.toLowerCase()) return void (await stop(db, p, "Textile named another contract. Nothing was swapped.")), true;
     if (q.sell > cap || q.buy < min) return void (await stop(db, p, "The price got worse than you approved. Nothing was swapped.")), true;
     if (Date.now() > q.expiresAt - 8_000) return false;
+    // asking for the price takes a moment: look at Pause once more, right before signing
+    if (!payoutsOn() || (await paymentsPaused(db))) return void (await stop(db, p, "Payments were paused. Nothing was swapped.")), true;
     const s = await port.signSwap(q.to, q.data).catch(() => null);
     if (!s) return void (await stop(db, p, "The swap would fail, so Meno didn't send it.")), true;
     // saved first: only this one swap can ever be sent for this payment

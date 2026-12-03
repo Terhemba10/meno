@@ -40,7 +40,7 @@ Pay a person in Nigeria in digital naira (cNGN) from USD₮, with one Approve on
 4. Meno swaps USD₮ to cNGN on Textile FX, then sends the cNGN to the person.
 5. Activity shows every Celoscan link. The shareable receipt has no names.
 
-Safety: Celo mainnet only. Only the owner can send at launch. 10 USD₮ a day by default. The price may move 1% at most. Meno approves only the exact amount, only for Textile's contract. Each transaction is saved before it is sent, so a crash can't pay twice. Every transaction carries `celo_3b809d9d0629`. Code: [`src/server/payout`](src/server/payout). Tests: [`tests/payout.test.ts`](tests/payout.test.ts).
+Safety: Celo mainnet only. Only the owner can send at launch. A daily limit (now 5 USD₮). The owner can pause payments with one button. The price may move 1% at most. Meno approves only the exact amount, only for Textile's contract. Each transaction is saved before it is sent, so a crash can't pay twice. Every transaction carries `celo_3b809d9d0629`. Code: [`src/server/payout`](src/server/payout). Tests: [`tests/payout.test.ts`](tests/payout.test.ts).
 
 | Proof | Transaction |
 | --- | --- |
