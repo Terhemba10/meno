@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://meno-sand.vercel.app"),
   title: { default: "Meno", template: "%s · Meno" },
   description:
-    "Meno remembers to book your flight. It watches fares, picks the cheapest one in your budget and asks you to approve payment in Agent Vault.",
+    "AI travel agent on Celo: watches flight fares, sends you the booking link, and pays people in Nigeria in cNGN after you approve.",
 };
 
 export const viewport: Viewport = {

@@ -2,6 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // a signed-out visitor at "/" gets the public front page, not a sign-in wall
+  async rewrites() {
+    return { beforeFiles: [{ source: "/", missing: [{ type: "cookie" as const, key: "meno_session" }], destination: "/about" }], afterFiles: [], fallback: [] };
+  },
   async headers() {
     return [
       {

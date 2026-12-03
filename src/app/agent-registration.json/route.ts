@@ -17,10 +17,13 @@ export function GET() {
       type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
       name: "Meno",
       description:
-        "Meno remembers to book your flight. It watches fares for your trips, pays a few cents per live fare check over x402 on Celo (from the owner's Agent Vault wallet), picks the cheapest fare in budget and asks the owner, who then books it themselves. It also pays people in Nigeria in digital naira (cNGN), after the owner approves each payment. It never sees card numbers or passwords.",
+        "Meno watches flight fares (free on Kiwi.com, or 0.023 USD₮ per paid check over x402 on Celo from the owner's Agent Vault wallet), picks the cheapest fare in budget and sends the booking link; the owner books it themselves. It also pays people in Nigeria in digital naira (cNGN), after the owner approves each payment. It never sees card numbers or passwords.",
       image: `${base}/meno-logo.svg`,
       services: [
         { name: "web", endpoint: base },
+        { name: "public-info", endpoint: `${base}/api/public/info` },
+        { name: "llms-txt", endpoint: `${base}/llms.txt` },
+        { name: "pricing", endpoint: `${base}/pricing` },
         { name: "agent-wallet", endpoint: caip(MENO_AGENT_WALLET) },
         { name: "x402-payer-wallet", endpoint: caip(AGENT_VAULT_WALLET), version: "agent-vault" },
       ],

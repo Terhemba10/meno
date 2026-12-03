@@ -4,6 +4,10 @@
 
 Built for Celo's *Agents Open for Business* hackathon. Meno enters two tracks: **Agent Vault** (Self Labs) and **Stablecoin Corridors** (Textile FX).
 
+## Public pages and files
+
+[What is Meno?](https://meno-sand.vercel.app/about) · [Pricing](https://meno-sand.vercel.app/pricing) · [llms.txt](https://meno-sand.vercel.app/llms.txt) · [agent card](https://meno-sand.vercel.app/.well-known/agent.json) · [openapi.json](https://meno-sand.vercel.app/openapi.json) · [public info](https://meno-sand.vercel.app/api/public/info). All read only, with no account data.
+
 ## Who it's for
 - People living away from home who don't know when to buy a flight.
 - People who send money to family and friends in Nigeria.

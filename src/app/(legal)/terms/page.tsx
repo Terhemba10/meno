@@ -17,10 +17,11 @@ export default function TermsPage() {
 
       <H2>You approve every payment</H2>
       <UL>
-        <li>Meno never pays for a flight by itself. It asks you first, and you book and pay on the site yourself.</li>
-        <li>Your approval happens in <strong>Agent Vault</strong>, which holds your card. Approving there is the payment; if you deny it, nothing is booked.</li>
-        <li>Agent Vault&apos;s spending limits apply on top of everything Meno does. You set them, and you can change them at any time.</li>
-        <li>You&apos;re responsible for checking the booking details (names, dates, times, price) before you approve.</li>
+        <li>Meno never pays for a flight. It asks you first, and you book and pay on the site yourself.</li>
+        <li>A paid fare check needs your approval, or fits inside the daily allowance you set (0 by default).</li>
+        <li>A payment to Nigeria always needs your approval. Blockchain payments can&apos;t be reversed, so check the wallet address first.</li>
+        <li><strong>Agent Vault</strong>&apos;s spending limits apply on top of Meno&apos;s for payments from your Agent Vault wallet.</li>
+        <li>You&apos;re responsible for checking the details (names, dates, times, price, address) before you approve.</li>
       </UL>
 
       <H2>Fares can change</H2>
@@ -31,7 +32,7 @@ export default function TermsPage() {
 
       <H2>Fare-check fees</H2>
       <P>
-        Live fare checks cost a few cents each, paid from your own Agent Vault wallet on Celo, within the daily cap you set. These small payments can&apos;t be refunded.
+        Checks on Kiwi.com are free. A check on Buy flight search costs 0.023 USD₮, paid from your own Agent Vault wallet on Celo, and can&apos;t be refunded. See <Link href="/pricing" className="font-medium text-accent underline">pricing</Link>.
       </P>
 
       <H2>Fair use</H2>

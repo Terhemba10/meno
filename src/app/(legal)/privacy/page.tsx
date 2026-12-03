@@ -9,8 +9,7 @@ export default function PrivacyPage() {
       <H1>Privacy policy</H1>
       <Updated />
       <P>
-        Meno is a flight-fare assistant built for a hackathon. It watches fares for trips you set, asks you when it finds the cheapest fare in your budget,
-        and asks you to approve the payment. This page explains, in plain English, what we keep and what we don&apos;t.
+        Meno is a travel and payments agent built for a hackathon. It watches fares for trips you set, and pays people in Nigeria after you approve. This page explains, in plain English, what we keep and what we don&apos;t.
       </P>
 
       <H2>What we store</H2>
@@ -21,6 +20,9 @@ export default function PrivacyPage() {
         <li>
           <strong>Your trips and settings</strong>: routes, dates, budgets, preferences, notification choices, and the fares and bookings Meno finds for them, plus a
           log of what Meno did.
+        </li>
+        <li>
+          <strong>People you pay in Nigeria</strong> (owner only for now): the name, wallet address and note you enter, and each payment. The public receipt shows no names.
         </li>
         <li>
           <strong>Your public wallet address</strong>, if you add it, so we can show its balance. It&apos;s a public address, not a key.
@@ -47,7 +49,7 @@ export default function PrivacyPage() {
       <H2>Payments are held by Agent Vault</H2>
       <P>
         Your card is saved with <strong>Agent Vault</strong>, not with Meno. Meno only sees placeholder tokens,
-        never the real details. Every payment waits for your approval in Agent Vault. Small fare-check fees are paid from your Agent Vault wallet on the Celo
+        never the real details. Meno doesn&apos;t use your card for anything. Fare-check fees are paid from your Agent Vault wallet on the Celo
         blockchain; those payments are public on the blockchain, like any Celo transaction.
       </P>
 
@@ -57,9 +59,11 @@ export default function PrivacyPage() {
       <H2>Who else is involved</H2>
       <UL>
         <li>Google, if you choose “Continue with Google” (name and email only).</li>
-        <li>Agent Vault, which holds your payment details and logins.</li>
+        <li>Agent Vault, which holds your payment details, logins and wallet.</li>
         <li>Resend (email delivery) and Telegram (messages).</li>
         <li>Vercel (hosting) and Turso (database).</li>
+        <li>Kiwi.com, which receives the route, dates and number of travellers for free fare searches. Buy, for paid searches, receives the route and date.</li>
+        <li>Textile FX, for payments to Nigeria, which receives Meno&apos;s wallet address and the amount.</li>
         <li>An AI model provider (Google Gemini) that helps run fare checks. It receives trip and fare details, never payment details.</li>
       </UL>
       <P>We don&apos;t sell your data or use it for advertising.</P>
