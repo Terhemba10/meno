@@ -66,6 +66,8 @@ export interface PayoutPort {
   broadcast(raw: string): Promise<void>;
   /** null while it isn't mined */
   receipt(hash: string): Promise<Receipt | null>;
+  /** true once the server Meno reads from has caught up with this mined transaction */
+  synced(hash: string): Promise<boolean>;
   pause(ms: number): Promise<void>;
 }
 export type Signed = { hash: `0x${string}`; raw: string };
@@ -215,6 +217,7 @@ async function step(db: DB, port: PayoutPort, p: Payout): Promise<boolean> {
   }
 
   if (p.stage === "ready") {
+    if (p.approve_tx && !(await port.synced(p.approve_tx).catch(() => false))) return false;
     const q = await port.firm(p.kind, p.kind === "USDT" ? cap : min).catch(() => null);
     if (!q) {
       if (Date.now() - Date.parse(p.updated_at) > 10 * 60_000) return void (await stop(db, p, "Textile had no price. Nothing was swapped.")), true;
@@ -247,7 +250,11 @@ async function step(db: DB, port: PayoutPort, p: Payout): Promise<boolean> {
   }
 
   if (p.stage === "swapped") {
-    const b = await port.balances();
+    // Celo's servers can be a few blocks behind: an old balance is not an answer, so wait and read again
+    const late = Date.now() - Date.parse(p.updated_at) > 10 * 60_000;
+    if (!(await port.synced(p.swap_tx!).catch(() => false)) && !late) return false;
+    const b = await port.balances().catch(() => null);
+    if (!b || (b.cngn < BigInt(p.buy!) && !late)) return false;
     if (b.cngn < BigInt(p.buy!)) return void (await stop(db, p, "Meno's wallet doesn't hold the cNGN. Nothing was sent to the person.", "check")), true;
     const s = await port.signSend(p.address, BigInt(p.buy!)).catch(() => null);
     if (!s) {

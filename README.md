@@ -45,11 +45,11 @@ Safety: Celo mainnet only. Only the owner can send at launch. 10 USD₮ a day by
 | Proof | Transaction |
 | --- | --- |
 | Wallet that swaps and sends | [`0x5a18…1330`](https://celoscan.io/address/0x5a181D2a9eFa45Acb158f0c8A0b78A1F733B1330) (ERC-8004 #10176) |
-| Tagged USD₮ approval | [NOT MADE YET] |
-| Tagged Textile FX swap, USD₮ → cNGN | [NOT MADE YET] |
-| Tagged cNGN transfer to a person outside the team | [NOT MADE YET] |
+| Tagged USD₮ approval, 3 Dec 2026 | [`0x365b…ed84`](https://celoscan.io/tx/0x365b79e787c130f4096afff0d1a8ab2ab993599969aa8a7dfcbca482488bed84) |
+| Tagged Textile FX swap, 2 USD₮ → 2,881.39816 cNGN | [`0x6335…b00c`](https://celoscan.io/tx/0x6335876054514dd952c27d0ae664429546a56a2a26a27462aae0b0b9885db00c) |
+| Tagged transfer of 2,881.39816 cNGN to the recipient | [`0xbfe0…2acf`](https://celoscan.io/tx/0xbfe0020237f226a939cdc46d124a83c058bcaa404c8b13a4650f750de4be2acf) |
 
-Honest notes: no real payment has been made yet. [Textile's terms](https://app.textilecredit.com/terms) allow use except in listed places. We could not find cNGN's terms of use. Turning cNGN into bank naira is done by the person, under the rules of the service they use.
+Honest notes: the first real payment was made on 3 December 2026, funded by the owner. The swap worked, but Meno then read an old balance and stopped. The bug is fixed and tested, and the transfer was sent by hand with the owner's yes, without a second swap. [Textile's terms](https://app.textilecredit.com/terms) allow use except in listed places. We could not find cNGN's terms of use. Turning cNGN into bank naira is done by the person, under the rules of the service they use.
 
 ## Meno sells fare checks to other agents
 

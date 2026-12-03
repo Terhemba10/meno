@@ -174,3 +174,15 @@ The owner could not verify with Self, so it was taken out. Older sections that m
 | `@selfxyz/agent-sdk` | Removed |
 | ERC-8004 #10176 and Agent Vault | Kept |
 | Automatic tests | 183 pass. Fewer, because the removed code's tests went too. |
+
+## First Pay in Nigeria payment (3 December 2026)
+
+| Check | Result |
+| --- | --- |
+| Approval, swap and transfer | All succeeded on Celo, all with the tag |
+| Problem found | After the swap, an old balance was read and Meno stopped. Nothing was lost. |
+| Fix | Meno waits until Celo's server has caught up, then reads again (3 new tests) |
+| Transfer | Sent once, with a one-time script, after the owner's yes. No second swap. |
+| Automatic tests | 186 pass |
+
+Not tested: the fixed flow with a second real payment.

@@ -9,7 +9,7 @@ import { livePayoutPort, readFirm, readPreview, tagged } from "@/server/payout/l
 const MUM = "0x74e934471c5f603592baa1283e6a030a978a4f17";
 const RATE = 1440n;
 /** A pretend chain and Textile. Nothing real is called. */
-function fake(o: { firm?: { sell?: bigint; buy?: bigint; to?: string; late?: boolean } | null; usdt?: bigint; receipts?: Partial<Record<string, Receipt | null>>; crash?: string; swapFails?: boolean } = {}) {
+function fake(o: { firm?: { sell?: bigint; buy?: bigint; to?: string; late?: boolean } | null; usdt?: bigint; receipts?: Partial<Record<string, Receipt | null>>; crash?: string; stale?: number; unsynced?: boolean; swapFails?: boolean } = {}) {
   const sent: string[] = [], signed: string[] = [];
   let usdt = o.usdt ?? 100_000_000n, cngn = 0n, allow = 0n, n = 0, got = 0n;
   const mined = new Set<string>();
@@ -17,7 +17,9 @@ function fake(o: { firm?: { sell?: bigint; buy?: bigint; to?: string; late?: boo
   const p: PayoutPort = {
     preview: async (k, a) => (k === "USDT" ? { sell: a, buy: a * RATE } : { sell: a / RATE, buy: a }),
     firm: async (k, a) => (o.firm === null ? null : { sell: o.firm?.sell ?? (k === "USDT" ? a : a / RATE), buy: o.firm?.buy ?? (k === "USDT" ? a * RATE : a), to: o.firm?.to ?? REACTOR, data: "0x01", expiresAt: Date.now() + (o.firm?.late ? 1000 : 60_000) }),
-    balances: async () => ({ usdt, cngn, celo: 10n ** 18n }),
+    // the first reads after the swap are old, like a slow Celo server
+    balances: async () => ({ usdt, cngn: cngn > 0n && (o.stale ?? 0) > 0 ? (o.stale!--, 0n) : cngn, celo: 10n ** 18n }),
+    synced: async () => !o.unsynced,
     allowance: async () => allow,
     signApprove: async (x) => { allow = x; return sign("approve"); },
     signSwap: async () => { if (o.swapFails) throw new Error("would revert"); return sign("swap"); },
@@ -87,6 +89,27 @@ describe("a payment", () => {
     const id = await go("NGN", "2880");
     expect((await advancePayout(db, f.p, id))!.stage).toBe("done");
     expect(f.signed).toContain("to:" + MUM + ":2880000000");
+  });
+  it("an old balance right after the swap: waits, reads again, then pays once", async () => {
+    const { db, f, go } = await setup({ stale: 5 });
+    expect((await advancePayout(db, f.p, await go()))!.stage).toBe("done");
+    expect(f.distinct("swap")).toBe(1);
+    expect(f.signed.filter((x) => x === "send")).toHaveLength(1);
+    expect(f.signed).toContain("to:" + MUM + ":" + 2_000_000n * RATE);
+  });
+  it("a balance that stays too low: asks for eyes, never swaps again", async () => {
+    const { db, f, go } = await setup({ stale: 100_000 });
+    const id = await go();
+    expect((await advancePayout(db, f.p, id))!.stage).toBe("swapped");
+    await run(db, "UPDATE payouts SET updated_at = '2026-01-01T00:00:00.000Z'");
+    expect((await advancePayout(db, f.p, id))!.stage).toBe("check");
+    expect(f.distinct("swap")).toBe(1);
+    expect(f.distinct("send")).toBe(0);
+  });
+  it("a server that hasn't caught up: signs nothing more yet", async () => {
+    const { db, f, go } = await setup({ unsynced: true });
+    expect((await advancePayout(db, f.p, await go()))!.stage).toBe("ready");
+    expect(f.signed).toEqual(["approve"]);
   });
   it.each(["approve", "swap", "send"])("a crash while sending the %s transaction never pays twice", async (k) => {
     const { db, f, go } = await setup({ crash: k });

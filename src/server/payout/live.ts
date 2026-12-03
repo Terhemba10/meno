@@ -103,6 +103,10 @@ export function livePayoutPort(): PayoutPort {
       }
       return { status: r.status, received };
     },
+    async synced(hash) {
+      const [t, r, block, count] = await Promise.all([pub.getTransaction({ hash: hash as Hex }), pub.getTransactionReceipt({ hash: hash as Hex }), pub.getBlockNumber({ cacheTime: 0 }), pub.getTransactionCount({ address: WALLET })]);
+      return block > r.blockNumber && count > t.nonce;
+    },
     pause: (ms) => new Promise((r) => setTimeout(r, ms)),
   };
 }
