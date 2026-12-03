@@ -255,3 +255,15 @@ The seller endpoint, its page, settings, tests and packages are gone. Older sect
 | Agents can't act without a person | Kept on purpose: no API to act on accounts or spend |
 | Privacy page missed recipients, Kiwi.com, Buy and Textile FX; terms and descriptions were out of date | Fixed |
 | Automatic tests | 214 pass |
+
+## Scrutiny before submission (4 December 2026)
+
+| Check | Result |
+| --- | --- |
+| Types, lint, contrast, build | Pass |
+| Automatic tests | 217 pass |
+| Package security, secrets in repo history | 0 problems, 0 found |
+| Free checks that came back empty (13 of 49 on 3 Dec) | Fixed: Meno asks again, and never saves an empty answer as "no flights" |
+| Old card-booking wording and sample data | Fixed |
+| Live site with a throwaway account (deleted) | 0 problems; sample data adds and removes; a free check found 30 fares; 65 links, none broken on Meno or the repo |
+| Real payments | None made |
