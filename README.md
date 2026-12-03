@@ -2,7 +2,7 @@
 
 **Meno remembers to book your flight.** It watches fares for any route, picks the cheapest one inside your budget, and asks you on Telegram and email. You tap **Approve**, then book on the site yourself. It pays for fare data from your own **Agent Vault** wallet and never sees your card or password.
 
-Built for Celo's *Agents Open for Business* hackathon (Self Labs tracks: **Agent Vault** and **Self Agent ID**).
+Built for Celo's *Agents Open for Business* hackathon. Meno enters two tracks: **Agent Vault** (Self Labs) and **Stablecoin Corridors** (Textile FX). It also uses Self Agent ID.
 
 ## Who it's for
 - It's 10 pm, you're home tired after work, and your December trip slipped your mind. At 11:40 pm Telegram buzzes: *"Doha → Lagos, Dec 20, 23:40, $1,080, cheapest this week. Approve?"*
@@ -30,6 +30,27 @@ Built for Celo's *Agents Open for Business* hackathon (Self Labs tracks: **Agent
 | Second-user test | [QA report](docs/QA-REPORT.md): another person signed in and connected their own Agent Vault. No payment. |
 | x402 seller endpoint | [`POST /api/x402/fare-check`](https://meno-sand.vercel.app/agents). No sale yet. |
 | Self Agent ID changes the product | [`src/server/seller/seller.ts`](src/server/seller/seller.ts): free checks per person, or refused. Tests: [`tests/seller.test.ts`](tests/seller.test.ts) |
+
+## Pay in Nigeria (Stablecoin Corridors, Textile FX)
+
+Pay a person in Nigeria in digital naira (cNGN) from USD₮, with one Approve on Telegram.
+
+1. Save the person: name, Celo wallet, note.
+2. Type an amount in naira or USD₮. Meno shows Textile's live price.
+3. Press Approve or Decline on Telegram or in the app. Each answer works once, for 30 minutes.
+4. Meno swaps USD₮ to cNGN on Textile FX, then sends the cNGN to the person.
+5. Activity shows every Celoscan link. The shareable receipt has no names.
+
+Safety: Celo mainnet only. Only the owner can send at launch. 10 USD₮ a day by default. The price may move 1% at most. Meno approves only the exact amount, only for Textile's contract. Each transaction is saved before it is sent, so a crash can't pay twice. Every transaction carries `celo_3b809d9d0629`. Code: [`src/server/payout`](src/server/payout). Tests: [`tests/payout.test.ts`](tests/payout.test.ts).
+
+| Proof | Transaction |
+| --- | --- |
+| Wallet that swaps and sends | [`0x5a18…1330`](https://celoscan.io/address/0x5a181D2a9eFa45Acb158f0c8A0b78A1F733B1330) (ERC-8004 #10176) |
+| Tagged USD₮ approval | [NOT MADE YET] |
+| Tagged Textile FX swap, USD₮ → cNGN | [NOT MADE YET] |
+| Tagged cNGN transfer to a person outside the team | [NOT MADE YET] |
+
+Honest notes: no real payment has been made yet. [Textile's terms](https://app.textilecredit.com/terms) allow use except in listed places. We could not find cNGN's terms of use. Turning cNGN into bank naira is done by the person, under the rules of the service they use.
 
 ## Meno sells fare checks to other agents
 

@@ -144,3 +144,21 @@ Booking.com's terms (A15.2) forbid automated assistants. The sections above abou
 | Book this | Asks first, gives the link after a yes, and the user books (automatic tests) |
 | Automatic tests | 174 pass. Fewer than before, because the removed code's tests went too. |
 | Buy flight search | Switched off by Buy ("disabledForReview"). Real fare checks can't run until it returns. |
+
+## Pay in Nigeria (3 December 2026)
+
+No real transaction was made. The switch is off.
+
+| Check | Result |
+| --- | --- |
+| Automatic tests | 200 pass (26 new) |
+| Crash while sending any of the three transactions | Never pays twice |
+| Six tabs at once | One swap and one transfer |
+| Daily limit | Checked when asking and again at the yes |
+| Worse price, another contract, not enough money | Stops before the swap |
+| Failed swap or transfer | Stops, says where the money is, never tries again |
+| Not the owner, switched off, paused, declined | Nothing is signed |
+| Tag | On every transaction |
+| Textile live price | Works (free, nothing signed) |
+
+Not tested: a firm Textile quote, a real swap and a real transfer.

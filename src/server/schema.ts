@@ -320,4 +320,20 @@ export const SCHEMA: string[] = [
   );
   CREATE INDEX checkouts_user ON checkouts(user_id, stage)
   `,
+  // v9: "Pay in Nigeria" (USD₮ to cNGN on Textile FX). Amounts are whole numbers with 6 decimals, kept as text.
+  `
+  CREATE TABLE payout_recipients (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, address TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+  CREATE INDEX payout_recipients_user ON payout_recipients(user_id);
+  CREATE TABLE payouts (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recipient_id TEXT NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL, max_sell TEXT NOT NULL, min_buy TEXT NOT NULL, sell TEXT, buy TEXT,
+    stage TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', token TEXT NOT NULL UNIQUE,
+    raw TEXT, approve_tx TEXT, swap_tx TEXT, send_tx TEXT,
+    v INTEGER NOT NULL DEFAULT 0,
+    approved_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  );
+  CREATE INDEX payouts_user ON payouts(user_id, stage, approved_at)
+  `,
 ];

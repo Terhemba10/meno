@@ -1,5 +1,5 @@
 import {
-  Activity,
+Banknote,   Activity,
   BadgeCheck,
   CalendarCheck,
   CheckCircle2,
@@ -29,6 +29,7 @@ export const NAV: NavItem[] = [
   { href: "/my-id", label: "My ID", title: "My ID", icon: BadgeCheck },
   { href: "/activity", label: "Activity", title: "Activity", icon: Activity },
   { href: "/spending-rules", label: "Spending rules", title: "Spending rules", icon: ShieldCheck },
+  { href: "/pay-nigeria", label: "Pay in Nigeria", title: "Pay in Nigeria", icon: Banknote },
   { href: "/wallet", label: "Wallet", title: "Wallet", icon: Wallet },
 ];
 

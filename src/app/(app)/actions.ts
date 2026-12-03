@@ -271,6 +271,57 @@ export async function saveSellerCapAction(n: number): Promise<{ ok: boolean; mes
   return { ok: true, message: "Saved." };
 }
 
+/* ---------------- "Pay in Nigeria" (owner only) ---------------- */
+
+const payout = () => import("@/server/payout/payout");
+const payoutPort = async () => (await import("@/server/payout/live")).livePayoutPort();
+export async function quoteAction(kind: string, amount: string): Promise<{ sell: string; buy: string } | { error: string }> {
+  const user = await requireUser();
+  const { parseAmount, show } = await payout();
+  const n = parseAmount(String(amount).trim());
+  if (!isOwner(user.email) || (kind !== "USDT" && kind !== "NGN") || !n) return { error: "Enter an amount, like 2 or 2000." };
+  const q = await (await payoutPort()).preview(kind, n).catch(() => null);
+  return q ? { sell: show(q.sell), buy: show(q.buy) } : { error: "No price for this amount right now. The smallest payment is about 1 USD₮." };
+}
+export async function addRecipientAction(f: { name: string; address: string; note: string }): Promise<{ ok: boolean; message: string }> {
+  const user = await requireUser();
+  if (!isOwner(user.email)) return { ok: false, message: "Only the owner can send for now." };
+  const bad = await (await payout()).addRecipient(await db(), user, { name: String(f.name), address: String(f.address), note: String(f.note) });
+  revalidatePath("/pay-nigeria");
+  return bad ? { ok: false, message: bad } : { ok: true, message: "Saved." };
+}
+export async function removeRecipientAction(id: string) {
+  const user = await requireUser();
+  await (await payout()).removeRecipient(await db(), user.id, id);
+  revalidatePath("/pay-nigeria");
+}
+export async function requestPayoutAction(f: { recipientId: string; kind: string; amount: string }): Promise<{ ok: boolean; message: string }> {
+  const user = await requireUser();
+  const r = await (await payout()).requestPayout(await db(), await payoutPort(), user, { recipientId: String(f.recipientId), kind: String(f.kind), amount: String(f.amount) });
+  revalidatePath("/pay-nigeria");
+  return r;
+}
+export async function advancePayoutAction(id: string) {
+  const user = await requireUser();
+  const d = await db();
+  const p = (await (await payout()).listPayouts(d, user.id)).find((x) => x.id === id);
+  if (p) await (await payout()).advancePayout(d, await payoutPort(), p.id, 20_000).catch(() => {});
+  revalidatePath("/pay-nigeria");
+}
+export async function cancelPayoutAction(id: string) {
+  const user = await requireUser();
+  await (await payout()).cancelPayout(await db(), user.id, id);
+  revalidatePath("/pay-nigeria");
+}
+export async function savePayoutLimitAction(n: number): Promise<{ ok: boolean; message: string }> {
+  const user = await requireUser();
+  if (!isOwner(user.email)) return { ok: false, message: "Only the owner can change this." };
+  const ok = await (await payout()).setDailyLimit(await db(), n);
+  if (ok) await logActivity(await db(), user.id, { kind: "settings_changed", title: "Daily payment limit changed", detail: `Now ${n} USD₮ a day.`, tone: "idle" });
+  revalidatePath("/pay-nigeria");
+  return ok ? { ok, message: "Saved." } : { ok, message: "Choose a whole number from 0 to 50." };
+}
+
 /* ---------------- "Book this" ---------------- */
 
 export async function bookThisAction(f: { kind: string; url: string; title: string; expectedUsd: number }): Promise<{ ok: boolean; message: string }> {
