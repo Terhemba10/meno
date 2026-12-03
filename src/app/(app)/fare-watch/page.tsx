@@ -4,6 +4,7 @@ import { Badge, Card, CardHeader, EmptyState, LinkButton, PageIntro, StatusBadge
 import { FareChart } from "@/components/fare-chart";
 import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
+import { kiwiLink } from "@/server/agent/kiwi";
 import { feeNote, historyNote } from "@/server/agent/price";
 import { latestFares, listTrips, pastChecks } from "@/server/repo";
 import { dateOnly, dateTime, durationMins, money, timeOnly } from "@/lib/format";
@@ -81,19 +82,21 @@ export default async function FareWatchPage() {
                     {fares.map((f) => {
                       const pick = f === cheapestValid;
                       // some sources (Buy's flight search) list one price and give no layover times: say so, don't show 0
-                      const meta = (() => { try { return JSON.parse(f.raw ?? "{}") as { id?: string; layovers?: unknown[]; bagsKnown?: boolean; seatsKnown?: boolean; warnings?: string[]; departLocal?: string; bookingUrl?: string | null }; } catch { return {}; } })();
+                      const meta = (() => { try { return JSON.parse(f.raw ?? "{}") as { id?: string; layovers?: unknown[]; bagsKnown?: boolean; seatsKnown?: boolean; warnings?: string[]; departLocal?: string; bookingUrl?: string | null; source?: string | null; arriveLocal?: string | null }; } catch { return {}; } })();
                       const unknown = feeNote({ bagsKnown: meta.bagsKnown ?? !String(meta.id ?? "").startsWith("buy_"), seatsKnown: meta.seatsKnown ?? !String(meta.id ?? "").startsWith("buy_") });
                       const layoverKnown = (meta.layovers?.length ?? 0) > 0 || f.layover_mins > 0;
                       return (
                         <tr key={f.id} className={`border-b border-border last:border-0 ${pick ? "bg-accent-soft" : ""}`}>
                           <td className="py-3 pr-4">
                             <span className="font-medium">{f.airline}</span> <span className="text-muted">{f.flight}</span>
+                            {meta.source === "kiwi" && <span className="block text-xs text-muted">source: Kiwi.com</span>}
                             {(meta.warnings ?? []).map((w) => (
                               <span key={w} className="block text-xs text-wait-fg">{w}</span>
                             ))}
                           </td>
                           <td className="py-3 pr-4">
                             {dateOnly(f.depart, t.from_tz)} {timeOnly(f.depart, t.from_tz)}
+                            {meta.arriveLocal && <span className="block text-xs text-muted">arrives {meta.arriveLocal.slice(8, 10)}/{meta.arriveLocal.slice(5, 7)} {meta.arriveLocal.slice(11, 16)} ({t.to_code} time)</span>}
                           </td>
                           <td className="py-3 pr-4">{f.stops === 0 ? "Direct" : layoverKnown ? `${f.stops} · ${durationMins(f.layover_mins)}` : `${f.stops} stop${f.stops > 1 ? "s" : ""} · layover n/a`}</td>
                           <td className="py-3 pr-4 text-right">{money(f.base, f.currency)}</td>
@@ -103,7 +106,8 @@ export default async function FareWatchPage() {
                             {f.valid ? (
                               <span className={`inline-flex items-center gap-1 ${pick ? "" : "text-ok-fg"}`}>
                                 <CheckCircle2 aria-hidden className="size-4" /> {pick ? "Cheapest valid" : "Valid"}
-                                {pick && <Link className="ml-2 inline-flex min-h-11 items-center font-semibold underline" href={`/bookings?book=${encodeURIComponent(`${f.flight} ${t.from_code} → ${t.to_code}`)}&usd=${f.total_usd}&from=${t.from_code}&to=${t.to_code}&day=${(meta.departLocal ?? f.depart).slice(0, 10)}${meta.bookingUrl ? `&link=${encodeURIComponent(meta.bookingUrl)}` : ""}`}>Book this</Link>}
+                                {kiwiLink(meta.bookingUrl) && <a className="ml-2 inline-flex min-h-11 items-center font-semibold underline" href={kiwiLink(meta.bookingUrl)!} target="_blank" rel="noreferrer">Open booking link</a>}
+                                {pick && !kiwiLink(meta.bookingUrl) && <Link className="ml-2 inline-flex min-h-11 items-center font-semibold underline" href={`/bookings?book=${encodeURIComponent(`${f.flight} ${t.from_code} → ${t.to_code}`)}&usd=${f.total_usd}&from=${t.from_code}&to=${t.to_code}&day=${(meta.departLocal ?? f.depart).slice(0, 10)}${meta.bookingUrl ? `&link=${encodeURIComponent(meta.bookingUrl)}` : ""}`}>Book this</Link>}
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-bad-fg">

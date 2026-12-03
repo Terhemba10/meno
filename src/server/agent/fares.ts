@@ -5,7 +5,7 @@ import { localToUtc, type Fare, type Layover } from "./rules";
 import type { AgentVault, PayPending } from "./agentvault";
 
 export type FareQuery = { origin: string; destination: string; date: string; adults: number; cabin: string; originTz: string };
-export type FareResult = { fares: Fare[]; paid: { amount: number; token: string; txHash: string | null; confirmed?: boolean }; mock: boolean; rawCount: number; raw?: unknown; rawText?: string; replayed?: boolean };
+export type FareResult = { fares: Fare[]; paid: { amount: number; token: string; txHash: string | null; confirmed?: boolean }; mock: boolean; rawCount: number; raw?: unknown; rawText?: string; replayed?: boolean; source?: "kiwi" };
 /** A live search either returns fares, or a payment still open/declined in Agent Vault. A refusal before payment throws (with unpaid: true). */
 export type LiveOutcome =
   | { kind: "fares"; result: FareResult }

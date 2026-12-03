@@ -4,6 +4,8 @@ import { activityStmt } from "../repo";
 import { accessToken } from "./av-oauth";
 import type { UserRow } from "../auth/sessions";
 import { liveAgentVault, recordedAgentVault, type AgentVault } from "./agentvault";
+import { buyFlightsOn, kiwiSearch } from "./kiwi";
+import { one } from "../db";
 import { liveRates } from "./fx";
 import { llmFor, type Llm } from "./llm";
 import { runAgent, type RunContext, type RunMode } from "./engine";
@@ -32,10 +34,15 @@ export async function agentVaultFor(db: DB, user: UserRow, mode: RunMode): Promi
 export async function startRun(
   db: DB,
   user: UserRow,
-  opts: { trigger: RunContext["trigger"]; budgetMs?: number; llm?: Llm | null; av?: AgentVault; mode?: RunMode; tripIds?: string[]; rates?: Record<string, number>; fareOverride?: RunContext["fareOverride"]; replay?: RunContext["replay"] } = { trigger: "manual" },
+  opts: { trigger: RunContext["trigger"]; budgetMs?: number; llm?: Llm | null; av?: AgentVault; mode?: RunMode; tripIds?: string[]; rates?: Record<string, number>; fareOverride?: RunContext["fareOverride"]; free?: RunContext["free"]; replay?: RunContext["replay"] } = { trigger: "manual" },
 ) {
   const mode = opts.mode ?? modeFor(user);
-  const av = opts.av ?? (await agentVaultFor(db, user, mode));
+  // Kiwi.com is free and used only while Buy's paid search is off
+  const free: RunContext["free"] = opts.free ?? (opts.mode || opts.replay || opts.av ? undefined : async (q) => ((await buyFlightsOn()) ? null : kiwiSearch(q)));
+  let av = opts.av ?? (await agentVaultFor(db, user, mode));
+  // a free check needs no Agent Vault sign-in (and this stand-in can't pay for anything)
+  if (!av && free && !(await buyFlightsOn()) && !(await one(db, "SELECT key FROM app_kv WHERE key = ?", [`x402:pending:${user.id}`])))
+    av = recordedAgentVault({ limits: { perTransaction: null, confirmAbove: null }, ownerAnswer: "ignore" });
   if (!av) {
     // never fall back to MOCK silently in live mode: tell the owner, pay nothing
     const summary = "Agent Vault sign-in expired. Reconnect Agent Vault in Get started. Nothing was paid.";
@@ -58,6 +65,7 @@ export async function startRun(
     tripIds: opts.tripIds,
     appUrl: process.env.APP_URL ?? "http://localhost:3000",
     fareOverride: opts.fareOverride,
+    free,
     replay: opts.replay,
   };
   const result = await runAgent(ctx);

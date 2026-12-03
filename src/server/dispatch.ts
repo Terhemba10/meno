@@ -21,7 +21,7 @@ type Row = {
   id: string; user_id: string; channel: "telegram" | "email"; priority: "important" | "routine"; title: string; status: string;
   attempts: number; created_at: string; payload: string | null; mock: number;
 };
-type Payload = { kind: string; body: string; link: string | null; approvalId?: string | null };
+type Payload = { kind: string; body: string; link: string | null; approvalId?: string | null; linkLabel?: string | null };
 
 export type Senders = {
   telegram: (chatId: string, html: string, opts: { silent?: boolean; buttons?: TgButton[][] }) => Promise<{ ok: boolean; status: number; description?: string; retryAfter?: number }>;
@@ -47,6 +47,11 @@ function buttons(p: Payload, appUrl: string): TgButton[][] {
     ];
   const rows: TgButton[][] = [];
   if (inAgentVault(p)) rows.push([{ text: "Open approval in Agent Vault", url: AGENT_VAULT_APPROVALS }]);
+  if (p.linkLabel && p.link) {
+    rows.push([{ text: p.linkLabel, url: p.link }]);
+    rows.push([{ text: "Open in Meno", url: `${appUrl}/fare-watch` }, pause]);
+    return rows;
+  }
   rows.push([{ text: "Open in Meno", url: inAgentVault(p) ? `${appUrl}/approvals` : (p.link ?? `${appUrl}/activity`) }, pause]);
   return rows;
 }
@@ -144,7 +149,7 @@ export async function dispatch(db: DB, opts: { userId?: string; limit?: number; 
     // signed links are made here, right before sending: they are never stored
     const ask = p.approvalId ? await approvalById(db, p.approvalId) : null;
     const open = ask?.status === "pending" && Date.parse(ask.expires_at) > Date.now() ? ask : null;
-    const mail = alertEmail({ title: r.title, body: inAgentVault(p) ? `${p.body} ${WHY_AGENT_VAULT}` : p.body, link: inAgentVault(p) ? AGENT_VAULT_APPROVALS : p.approvalId && !open ? `${appUrl}/approvals` : p.link, decide: open ? { approve: decisionUrl(appUrl, open, "approve"), decline: decisionUrl(appUrl, open, "decline") } : undefined, at: r.created_at, timeZone: u.timezone, important: r.priority === "important" });
+    const mail = alertEmail({ title: r.title, body: inAgentVault(p) ? `${p.body} ${WHY_AGENT_VAULT}` : p.body, link: inAgentVault(p) ? AGENT_VAULT_APPROVALS : p.approvalId && !open ? `${appUrl}/approvals` : p.link, linkLabel: p.linkLabel, decide: open ? { approve: decisionUrl(appUrl, open, "approve"), decline: decisionUrl(appUrl, open, "decline") } : undefined, at: r.created_at, timeZone: u.timezone, important: r.priority === "important" });
     const res = await s.email({ to: u.email, ...mail });
     if (res.ok) {
       await setStatus(db, r.id, "sent");

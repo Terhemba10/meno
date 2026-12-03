@@ -186,3 +186,16 @@ The owner could not verify with Self, so it was taken out. Older sections that m
 | Automatic tests | 195 pass |
 
 Not tested: the fixed flow with a second real payment.
+
+## Kiwi.com as the free fare source (3 December 2026)
+
+| Check | Result |
+| --- | --- |
+| Automatic tests | 208 pass |
+| Real search DOH to LOS, 18 to 22 Dec | 28 fares. Cheapest that fits the trip's rules: Qatar Airways QR 1407, $1,064, direct. |
+| Real search DOH to ABV, 17 Dec | 28 fares. Cheapest with one stop at most: Egyptair MS 938 + MS 877, $1,028. |
+| Money spent | 0 |
+| Buy on again | Meno asks for the paid check, as before (automatic test) |
+| Kiwi prices in what Meno sells | Never (automatic test) |
+
+Not tested: "Check fares now" on the owner's own account, and the real Telegram and email alert.

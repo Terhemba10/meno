@@ -61,6 +61,7 @@ export type TripInput = {
   minPrice: number; maxPrice: number; currency: string; passengerName?: string | null;
 };
 export type TripRow = {
+  last_checked_at?: string | null;
   id: string; user_id: string; name: string;
   from_code: string; from_city: string; from_tz: string; from_airports: string;
   to_code: string; to_city: string; to_airports: string;

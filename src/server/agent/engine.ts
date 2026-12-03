@@ -45,6 +45,8 @@ export type RunContext = {
   /** tests only: replaces the fare search */
   fareOverride?: (q: { origin: string; destination: string; date: string }) => import("./fares").FareResult;
   /** Re-process one already-paid live answer (no payment): replaces that check's rows, keeps its tx hash. */
+  /** a free source to use instead of paying; answers null when the paid source is on */
+  free?: (q: import("./kiwi").KiwiQuery) => Promise<Fare[] | null>;
   replay?: { tripId: string; date: string; body: unknown; txHash: string; amount: number; replacesCheckId: string };
 };
 
@@ -58,7 +60,7 @@ type OpenPayment = { tripId: string; date: string; key: string; wait: string | n
 async function record(ctx: RunContext, a: ActivityInput & { kind: EventKind }, notice?: Omit<Notice, "kind" | "mock">) {
   const act = activityStmt(ctx.user.id, { ...a, title: M(ctx) + a.title });
   const actId = (act as { args: unknown[] }).args[0] as string;
-  const stmts = [act, ...(notice ? noticeStmts(ctx.user.id, { kind: a.kind, title: M(ctx) + notice.title, body: notice.body, link: notice.link, mock: ctx.mode === "mock" }, actId) : [])];
+  const stmts = [act, ...(notice ? noticeStmts(ctx.user.id, { kind: a.kind, title: M(ctx) + notice.title, body: notice.body, link: notice.link, linkLabel: notice.linkLabel, priority: notice.priority, mock: ctx.mode === "mock" }, actId) : [])];
   await ctx.db.batch(stmts, "write");
   if (ctx.mode === "mock") await run(ctx.db, "UPDATE activity SET mock = 1 WHERE id = ?", [actId]);
 }
@@ -123,8 +125,21 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       if (!t) return { error: "unknown trip" };
       if (ctx.user.paused) return { error: "Meno is paused. No checks or payments until the user resumes." };
       if (t.status === "paused") return { error: "This trip is paused." };
+      // the free source comes first while Buy's paid search is off. A payment still open in Agent Vault is collected first.
+      let freeFares: Fare[] | null = null;
+      if (ctx.mode === "live" && ctx.free && !ctx.replay && !(await one(ctx.db, "SELECT key FROM app_kv WHERE key = ?", [`x402:pending:${ctx.user.id}`]))) {
+        if (t.last_checked_at && Date.now() - Date.parse(t.last_checked_at) < 60_000) return { error: "Checked less than a minute ago. Try again in a minute." };
+        const today = nowIso().slice(0, 10);
+        if (t.date_to < today) return { error: "This trip's dates are in the past." };
+        try {
+          freeFares = await ctx.free({ from: t.from_code, to: t.to_code, dateFrom: t.date_from < today ? today : t.date_from, dateTo: t.date_to, returnFrom: t.trip_type === "round" ? t.return_from : null, returnTo: t.return_to, adults: t.adults, cabin: t.cabin, maxStops: t.max_stops, maxLayoverH: t.max_layover_h, nightFrom: t.night_from, nightTo: t.night_to, originTz: t.from_tz });
+        } catch (e) {
+          await record(ctx, { kind: "fare_check_done", title: `Fare check failed · ${t.from_code} → ${t.to_code}`, detail: `${plainError(e)} Nothing was paid.`, tone: "bad", tripId: t.id });
+          return { error: (e as Error).message };
+        }
+      }
       const spent = await capSpend(ctx);
-      if (!capAllows(spent, FLIGHTS_X402_PRICE, ctx.user.x402_daily_cap)) {
+      if (!freeFares && !capAllows(spent, FLIGHTS_X402_PRICE, ctx.user.x402_daily_cap)) {
         const already = await one(ctx.db, "SELECT 1 AS x FROM activity WHERE user_id = ? AND kind = 'daily_cap_reached' AND at >= ?", [ctx.user.id, new Date().toISOString().slice(0, 10)]);
         if (!already)
           await record(
@@ -139,9 +154,12 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       let date = nextSearchDate(t.date_from, t.date_to, recent.map((r) => r.search_date).reverse());
       let q = { origin: t.from_code, destination: t.to_code, date, adults: t.adults, cabin: t.cabin, originTz: t.from_tz };
 
-      let result;
+      let result: import("./fares").FareResult;
       try {
-        if (ctx.mode === "live" && ctx.replay?.tripId === t.id) {
+        if (freeFares) {
+          date = t.date_from === t.date_to ? t.date_from : `${t.date_from} to ${t.date_to}`;
+          result = { fares: freeFares, paid: { amount: 0, token: "USDT", txHash: null }, mock: false, rawCount: freeFares.length, source: "kiwi" };
+        } else if (ctx.mode === "live" && ctx.replay?.tripId === t.id) {
           // re-reads an answer that was ALREADY PAID (its tx is on Celo), e.g. after a parser fix. Never calls pay_request.
           const rp = ctx.replay;
           date = rp.date;
@@ -263,9 +281,9 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       const checkId = newId("fc_");
       const stmts = [
         {
-          sql: `INSERT INTO fare_checks (id, user_id, trip_id, at, status, x402_amount, x402_token, tx_hash, fares_count, mock, search_date, run_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [checkId, ctx.user.id, t.id, nowIso(), result.fares.length ? "ok" : "no-fares", result.paid.amount, result.paid.token, result.paid.txHash, result.fares.length, result.mock ? 1 : 0, date, ctx.runId],
+          sql: `INSERT INTO fare_checks (id, user_id, trip_id, at, status, x402_amount, x402_token, tx_hash, fares_count, mock, search_date, run_id, source)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [checkId, ctx.user.id, t.id, nowIso(), result.fares.length ? "ok" : "no-fares", result.paid.amount, result.paid.token, result.paid.txHash, result.fares.length, result.mock ? 1 : 0, date, ctx.runId, result.source ?? null],
         },
         ...result.fares.map((f) => {
           const v = evaluateFare(f, rules, ctx.rates);
@@ -280,7 +298,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             args: [
               newId("f_"), ctx.user.id, checkId, t.id, f.airline, f.flight, f.departUtc, f.arriveLocal ?? null, f.stops, Math.max(0, ...f.layovers.map((l) => l.mins)),
-              f.base, f.bags, f.fees + (f.seats ?? 0), f.currency, usd, v.valid ? 1 : 0, v.reasons.join("; ") || null, JSON.stringify({ id: f.id, departLocal: f.departLocal, layovers: f.layovers, durationMins: f.durationMins ?? null, bookingUrl: f.bookingUrl ?? null, bagsKnown: !!f.bagsKnown, seatsKnown: !!f.seatsKnown, warnings: fareWarnings(f) }),
+              f.base, f.bags, f.fees + (f.seats ?? 0), f.currency, usd, v.valid ? 1 : 0, v.reasons.join("; ") || null, JSON.stringify({ id: f.id, departLocal: f.departLocal, layovers: f.layovers, durationMins: f.durationMins ?? null, bookingUrl: f.bookingUrl ?? null, bagsKnown: !!f.bagsKnown, seatsKnown: !!f.seatsKnown, warnings: fareWarnings(f), source: f.source ?? null, arriveLocal: f.arriveLocal ?? null }),
             ],
           };
         }),
@@ -288,11 +306,14 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       ];
       await ctx.db.batch(stmts, "write");
       // only the OWNER's own live checks are resold; other users' checks never are
-      if (ctx.mode === "live" && !result.mock && !result.replayed && result.fares.length && q.adults === 1 && q.cabin === "Economy" && ctx.user.email === process.env.OWNER_EMAIL?.trim().toLowerCase())
+      // Kiwi.com prices are never resold (its terms, 2.6.7)
+      if (ctx.mode === "live" && !result.source && !result.mock && !result.replayed && result.fares.length && q.adults === 1 && q.cabin === "Economy" && ctx.user.email === process.env.OWNER_EMAIL?.trim().toLowerCase())
         await (await import("../seller/seller")).putCache(ctx.db, { from: q.origin, to: q.destination, date }, result.fares).catch(() => {});
 
       const tok = result.paid.token === "USDT" ? "USD₮" : result.paid.token;
-      if (result.replayed) {
+      if (result.source === "kiwi") {
+        await record(ctx, { kind: "fare_check_done", title: `Free fare check · ${t.from_code} → ${t.to_code}`, detail: `${result.fares.length} fares, ${date}. Source: Kiwi.com. Nothing was paid.`, tone: "watch", tripId: t.id });
+      } else if (result.replayed) {
         // the payment is already in Activity (with its Celoscan link): no second payment entry or alert
       } else if (result.mock || result.paid.confirmed !== false) {
         const paidDetail = result.mock ? `MOCK: no payment made (a live check costs ${FLIGHTS_X402_PRICE} USD₮)` : `Paid ${result.paid.amount} ${tok} on Celo`;
@@ -388,8 +409,9 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       const deal = pick.classification === "great-deal" ? " · great deal" : "";
       await record(ctx, { kind: "cheapest_found", title: `Cheapest valid fare found${deal}`, detail: `${route} · ${f.airline} ${f.flight} · ${f.departLocal.replace("T", " ")} local · ${price} total ${!ctx.mode.startsWith("mock") && feeNote(f) ? `(${feeNote(f)!.toLowerCase()})` : "(incl. bags & fees)"}${fareWarnings(f).length ? ` · ${fareWarnings(f).join(" · ")}` : ""}`, tone: "watch", tripId: t.id }, {
         title: `Cheapest fare · ${route} ${price}${deal}`,
-        body: `${f.airline} ${f.flight}, departs ${f.departLocal.replace("T", " ")} local, ${price} total.${ctx.mode === "live" && feeNote(f) ? ` ${feeNote(f)}.` : ""}${fareWarnings(f).length ? ` ${fareWarnings(f).join(". ")}.` : ""}`,
-        link: appLink(ctx, "/fare-watch"),
+        ...(f.source === "kiwi" && f.bookingUrl ? { linkLabel: "Open booking link", priority: "important" as const } : {}),
+        body: `${f.airline} ${f.flight}, departs ${f.departLocal.replace("T", " ")} local, ${price} total.${f.source === "kiwi" ? ` ${f.stops === 0 ? "Direct" : `${f.stops} stop${f.stops > 1 ? "s" : ""}`}. Source: Kiwi.com.` : ""}${ctx.mode === "live" && feeNote(f) ? ` ${feeNote(f)}.` : ""}${fareWarnings(f).length ? ` ${fareWarnings(f).join(". ")}.` : ""}`,
+        link: f.source === "kiwi" && f.bookingUrl ? f.bookingUrl : appLink(ctx, "/fare-watch"),
       });
       return { result: pick.classification, fare_id: f.id, airline: f.airline, flight: f.flight, departs_local: f.departLocal, total: pick.total, currency: t.currency };
     },
@@ -417,6 +439,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
         st.bookingId = open.id;
         return { booking_id: open.id, status: open.status, note: "A booking for this trip is already open." };
       }
+      if (ctx.mode === "live" && st.pick.fare.source === "kiwi") return { skipped: true, reason: "The owner already has the booking link. Stop here for this trip." };
       if (ctx.mode === "live") {
         // the user books it themselves: Meno only asks, then gives the link
         const p = st.pick.fare;

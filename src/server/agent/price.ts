@@ -17,9 +17,10 @@ export function feeNote(f: Pick<Fare, "bagsKnown" | "seatsKnown">): string | nul
 const h = (m: number) => `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`;
 
 /** Things a traveller should know. Only what the data shows; "may" where it is a hint and not a fact. */
-export function fareWarnings(f: Pick<Fare, "stops" | "layovers" | "durationMins" | "airline" | "legDates" | "legAirlines">): string[] {
-  if (f.stops < 1) return [];
+export function fareWarnings(f: Pick<Fare, "stops" | "layovers" | "durationMins" | "airline" | "legDates" | "legAirlines" | "included">): string[] {
   const out: string[] = [];
+  if (f.included && f.included.checked < 1) out.push(f.included.cabin < 1 ? "No cabin bag or checked bag included" : "No checked bag included");
+  if (f.stops < 1) return out;
   const longest = Math.max(0, ...f.layovers.map((l) => l.mins));
   if (longest >= 6 * 60) out.push(`Long layover: ${h(longest)}`);
   if (f.layovers.some((l) => l.overnight)) out.push("Overnight layover");

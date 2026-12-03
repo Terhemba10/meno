@@ -30,6 +30,9 @@ export type Fare = {
   /** departure day and airline of every flight in the journey, when known */
   legDates?: string[];
   legAirlines?: string[];
+  /** bags that are included in the price, when the source says so */
+  included?: { personal: number; cabin: number; checked: number };
+  source?: "kiwi";
   currency: string;
 };
 

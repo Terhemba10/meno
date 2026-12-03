@@ -336,4 +336,8 @@ export const SCHEMA: string[] = [
   );
   CREATE INDEX payouts_user ON payouts(user_id, stage, approved_at)
   `,
+  // v10: where a fare check came from (empty = Buy, paid with x402)
+  `
+  ALTER TABLE fare_checks ADD COLUMN source TEXT
+  `,
 ];

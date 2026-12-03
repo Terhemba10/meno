@@ -30,6 +30,15 @@ Built for Celo's *Agents Open for Business* hackathon. Meno enters two tracks: *
 | Second-user test | [QA report](docs/QA-REPORT.md): another person signed in and connected their own Agent Vault. No payment. |
 | x402 seller endpoint | [`POST /api/x402/fare-check`](https://meno-sand.vercel.app/agents). No sale yet. |
 
+## Where fares come from
+
+| Source | Cost | When |
+| --- | --- | --- |
+| Buy flight search (x402 on Celo) | 0.023 USD₮, after your Approve | When it is on |
+| [Kiwi.com's public search for AI agents](https://mcp.kiwi.com) | Free | While Buy's search is off. Meno goes back to Buy by itself. |
+
+Kiwi results say "source: Kiwi.com" and have an "Open booking link" button. You book on Kiwi yourself. Kiwi's [terms](https://www.kiwi.com/en/pages/content/terms) (2.6.7) don't allow commercial use or reselling, so Kiwi prices never go into the fare checks Meno sells. We found no terms written only for Kiwi's AI search server.
+
 ## Pay in Nigeria (Stablecoin Corridors, Textile FX)
 
 Pay a person in Nigeria in digital naira (cNGN) from USD₮, with one Approve on Telegram.
@@ -48,8 +57,11 @@ Safety: Celo mainnet only. Only the owner can send at launch. A daily limit (now
 | Tagged USD₮ approval, 3 Dec 2026 | [`0x365b…ed84`](https://celoscan.io/tx/0x365b79e787c130f4096afff0d1a8ab2ab993599969aa8a7dfcbca482488bed84) |
 | Tagged Textile FX swap, 2 USD₮ → 2,881.39816 cNGN | [`0x6335…b00c`](https://celoscan.io/tx/0x6335876054514dd952c27d0ae664429546a56a2a26a27462aae0b0b9885db00c) |
 | Tagged transfer of 2,881.39816 cNGN to the owner's family member in Nigeria (not on the team) | [`0xbfe0…2acf`](https://celoscan.io/tx/0xbfe0020237f226a939cdc46d124a83c058bcaa404c8b13a4650f750de4be2acf) |
+| Second payment, to a friend of the owner: approval | [`0x2645…70ec`](https://celoscan.io/tx/0x264509fbc070988cc2646e813fca1862a98855b20d0158a723bfbbee8d8970ec) |
+| Second payment: swap, 1.99 USD₮ → 2,867.842476 cNGN | [`0xde33…606e`](https://celoscan.io/tx/0xde33a50d11c39388479a52b64a6b16eb0d867557bfc33d3d85822b6efddb606e) |
+| Second payment: transfer of 2,867.842476 cNGN | [`0xd88f…afde`](https://celoscan.io/tx/0xd88fa6ec5ff42ad82f0e13a54d28cadb02d032e40c150cbdd93fe66ab9aaafde) |
 
-Honest notes: the first real payment was made on 3 December 2026, funded by the owner. The swap worked, but Meno then read an old balance and stopped. The bug is fixed and tested, and the transfer was sent by hand with the owner's yes, without a second swap. [Textile's terms](https://app.textilecredit.com/terms) allow use except in listed places. We could not find cNGN's terms of use. Turning cNGN into bank naira is done by the person, under the rules of the service they use.
+Honest notes: the first real payment was made on 3 December 2026, funded by the owner. The swap worked, but Meno then read an old balance and stopped. The bug is fixed and tested, and the transfer was sent by hand with the owner's yes, without a second swap. [Textile's terms](https://app.textilecredit.com/terms) allow use except in listed places. We could not find cNGN's terms of use. The second payment ran from start to finish in Meno, with the fixed code. Turning cNGN into bank naira is done by the person, under the rules of the service they use.
 
 ## Meno sells fare checks to other agents
 
