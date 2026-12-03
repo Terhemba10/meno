@@ -39,7 +39,7 @@ export function EmailForm({ mode, error, googleReady, emailOpen }: { mode: "sign
       <h1 className="text-2xl font-semibold">{signUp ? "Never forget to book a flight again" : "Welcome back"}</h1>
       <p className="mt-2 text-sm text-muted">
         {signUp
-          ? "Tired after work, busy with exams, or booking for your mum? Meno watches fares, finds the cheapest one in your budget and asks you to approve. One tap, and it's booked."
+          ? "Tired after work, busy with exams, or booking for your mum? Meno watches fares, finds the cheapest one in your budget and sends you the booking link."
           : emailOpen ? "Sign in with Google or a one-time code. No password to remember." : "Sign in with your Google account. No password to remember."}
       </p>
 

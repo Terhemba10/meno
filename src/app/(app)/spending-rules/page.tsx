@@ -21,18 +21,17 @@ export default async function SpendingRulesPage() {
   return (
     <div className="space-y-6">
       <PageIntro right={open}>
-        Three separate budgets. Agent Vault limits your card for flights and your wallet for fare checks, and Meno adds its own daily cap on top. Agent Vault enforces its
-        limits on every payment; it doesn&apos;t let apps read them, so record the values you set there below.
+        Meno has its own daily cap, and Agent Vault limits the wallet that pays for fare checks. Meno doesn&apos;t use your card: you book and pay for flights yourself. Agent Vault doesn&apos;t let apps read your limits, so record the values you set there below.
       </PageIntro>
 
       <Card>
         <CardHeader
           title={
             <span className="inline-flex items-center gap-2">
-              <CreditCard aria-hidden className="size-5" /> Booking card (flights)
+              <CreditCard aria-hidden className="size-5" /> Card limits in Agent Vault
             </span>
           }
-          sub={`${u.av_card_label ?? "Your default agent card"} · pays tickets, always with your confirmation`}
+          sub={`${u.av_card_label ?? "Your default agent card"} · Meno doesn't use this card`}
         />
         <LimitsForm
           confirmField="av_limits_confirmed"
@@ -44,11 +43,6 @@ export default async function SpendingRulesPage() {
             { field: "av_limit_monthly", label: "Monthly ($)", value: u.av_limit_monthly },
           ]}
         />
-        {u.av_limit_per_tx !== null && u.av_limit_per_tx <= 100 && (
-          <p className="mt-4 rounded-lg bg-wait-bg p-3 text-sm text-wait-fg">
-            Practice mode: with a ${u.av_limit_per_tx} per-transaction limit, every real fare is blocked, so you can safely see Meno handle “Blocked: over your limit”.
-          </p>
-        )}
       </Card>
 
       <Card>
@@ -58,7 +52,7 @@ export default async function SpendingRulesPage() {
               <Wallet aria-hidden className="size-5" /> x402 wallet card (fare checks)
             </span>
           }
-          sub={`${u.av_x402_card_label ?? "Wallet-only agent card"} · pays the few cents per live fare check, never flights`}
+          sub={`${u.av_x402_card_label ?? "Wallet-only agent card"} · pays for paid fare checks, never flights`}
         />
         <LimitsForm
           defs={[
@@ -100,7 +94,7 @@ export default async function SpendingRulesPage() {
       </Card>
 
       <p className="flex items-center gap-2 text-sm text-muted">
-        <Lock aria-hidden className="size-4" /> Flights are paid by your card through Agent Vault, never from the USD₮ wallet.
+        <Lock aria-hidden className="size-4" /> You book and pay for flights yourself. Meno never pays for them.
       </p>
       <TrustBadge />
     </div>

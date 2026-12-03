@@ -21,9 +21,9 @@ export async function seedSample(db: DB, userId: string) {
   const s: InStatement[] = [];
 
   const base = { adults: 1, cabin: "Economy", maxStops: 1, allowOvernightChange: false, currency: "USD" } as const;
-  const trips: [string, TripInput, "approval" | "blocked" | "watching"][] = [
-    [newId("t_"), { ...base, name: "December trip home", fromCode: "DOH", fromCity: "Doha", fromTz: "Asia/Qatar", fromAirports: ["DOH"], toCode: "LOS", toCity: "Lagos", toAirports: ["LOS"], tripType: "one-way", dateFrom: date(18), dateTo: date(22), maxLayoverH: 8, nightFrom: "20:00", nightTo: "02:00", minPrice: 850, maxPrice: 1200 }, "approval"],
-    [newId("t_"), { ...base, name: "Mum to Dubai", fromCode: "ABV", fromCity: "Abuja", fromTz: "Africa/Lagos", fromAirports: ["ABV"], toCode: "DXB", toCity: "Dubai", toAirports: ["DXB", "DWC"], tripType: "round", dateFrom: date(12), dateTo: date(16), returnFrom: date(38), returnTo: date(42), maxLayoverH: 6, nightFrom: "21:00", nightTo: "03:00", minPrice: 520, maxPrice: 780 }, "blocked"],
+  const trips: [string, TripInput, "watching"][] = [
+    [newId("t_"), { ...base, name: "December trip home", fromCode: "DOH", fromCity: "Doha", fromTz: "Asia/Qatar", fromAirports: ["DOH"], toCode: "LOS", toCity: "Lagos", toAirports: ["LOS"], tripType: "one-way", dateFrom: date(18), dateTo: date(22), maxLayoverH: 8, nightFrom: "20:00", nightTo: "02:00", minPrice: 850, maxPrice: 1200 }, "watching"],
+    [newId("t_"), { ...base, name: "Mum to Dubai", fromCode: "ABV", fromCity: "Abuja", fromTz: "Africa/Lagos", fromAirports: ["ABV"], toCode: "DXB", toCity: "Dubai", toAirports: ["DXB", "DWC"], tripType: "round", dateFrom: date(12), dateTo: date(16), returnFrom: date(38), returnTo: date(42), maxLayoverH: 6, nightFrom: "21:00", nightTo: "03:00", minPrice: 520, maxPrice: 780 }, "watching"],
     [newId("t_"), { ...base, name: "Home for the holidays", fromCode: "LHR", fromCity: "London", fromTz: "Europe/London", fromAirports: ["LHR"], toCode: "ACC", toCity: "Accra", toAirports: ["ACC"], tripType: "one-way", dateFrom: date(20), dateTo: date(24), maxLayoverH: 8, nightFrom: "18:00", nightTo: "23:59", minPrice: 480, maxPrice: 720 }, "watching"],
   ];
   for (const [id, t, status] of trips) s.push(tripInsertStmt(userId, id, t, { sample: true, status }));
@@ -68,22 +68,17 @@ export async function seedSample(db: DB, userId: string) {
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'practice site', 'AV-CARD-1', ?, ?, ?, ?, 1)`,
       args: [newId("b_"), userId, tripId, fareId, route, al, fl, dep, tz, total, status, reason, iso(prepMins), deadlineMins === null ? null : iso(deadlineMins), iso(prepMins)],
     });
-  booking(t1, fareIds[0], "DOH → LOS", "Qatar Airways", "QR1405", day(20, "20:40"), "Asia/Qatar", 1080, "approval", "Waiting for you to confirm payment in Agent Vault (enter CVV)", -11, 19);
-  booking(t2, null, "ABV → DXB", "Emirates", "EK786", day(12, "21:05"), "Africa/Lagos", 640, "blocked", "Blocked: over your limit ($40 per transaction)", -90, null);
-  booking(t1, fareIds[3], "DOH → LOS", "Emirates", "EK842", day(20, "18:15"), "Asia/Qatar", 1119, "denied", "You denied it in Agent Vault", -2880, null);
+  booking(t1, fareIds[3], "DOH → LOS", "Emirates", "EK842", day(20, "18:15"), "Asia/Qatar", 1119, "denied", "You declined it", -2880, null);
 
   const act = (mins: number, a: ActivityInput) => s.push(activityStmt(userId, { ...a, sample: true, at: iso(mins) }));
-  act(-2880, { kind: "approval_denied", title: "Approval denied", detail: "DOH → LOS · Emirates EK842 · $1,119. Meno stopped and booked nothing.", tone: "idle", tripId: t1 });
+  act(-2880, { kind: "approval_denied", title: "Approval denied", detail: "DOH → LOS · Emirates EK842 · $1,119. Meno stopped.", tone: "idle", tripId: t1 });
   act(-140, { kind: "fare_check_done", title: "Fare check done · LHR → ACC", detail: "Cheapest $742, over your max ($720). Not booked: over budget.", tone: "idle", tripId: t3 });
-  act(-90, { kind: "blocked_by_limit", title: "Blocked: over your limit", detail: "ABV → DXB · $640 is over your Agent Vault limit ($40 per transaction). Nothing was paid.", tone: "bad", tripId: t2 });
   act(-12, { kind: "cheapest_found", title: "Cheapest valid fare found", detail: "$1,080 total (incl. bags & fees) · 2 of 4 fares broke a rule", tone: "watch", tripId: t1 });
-  act(-11, { kind: "approval_needed", title: "Approval needed", detail: "DOH → LOS · Qatar Airways QR1405 · $1,080. Confirm payment in Agent Vault (enter CVV).", tone: "wait", tripId: t1 });
 
   const note = (ch: string, pr: string, title: string, status: string, mins: number) =>
     s.push({ sql: "INSERT INTO notifications (id, user_id, channel, priority, title, status, created_at, sample) VALUES (?, ?, ?, ?, ?, ?, ?, 1)", args: [newId("n_"), userId, ch, pr, title, status, iso(mins)] });
-  note("telegram", "important", "Approval needed · DOH → LOS $1,080", "sent", -11);
-  note("email", "important", "Approval needed · DOH → LOS $1,080", "sent", -11);
-  note("telegram", "important", "Blocked: over your limit · ABV → DXB", "sent", -90);
+  note("telegram", "important", "Cheapest fare · DOH → LOS $1,080", "sent", -11);
+  note("email", "important", "Cheapest fare · DOH → LOS $1,080", "sent", -11);
   note("email", "routine", "Fare check done · LHR → ACC", "in-summary", -140);
 
   await batch(db, s);

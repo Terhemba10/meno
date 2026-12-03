@@ -55,6 +55,20 @@ describe("searching", () => {
     expect(p!.total).toBe(768);
   });
 });
+describe("an empty answer", () => {
+  it("is asked once more, then reported as a fault", async () => {
+    let n = 0;
+    await expect(kiwiSearch(Q, (async () => (n++, sse([]))) as never, undefined, 0)).rejects.toMatchObject({ quiet: true });
+    expect(n).toBe(kiwiSearches(Q).length * 2);
+  });
+  it("works when the second try answers", async () => {
+    let n = 0;
+    expect(await kiwiSearch(Q, (async () => sse(n++ < kiwiSearches(Q).length ? [] : [trip()])) as never, undefined, 0)).toHaveLength(1);
+  });
+  it("with an error text is a fault too", async () => {
+    await expect(kiwiSearch(Q, (async () => new Response('data: {"result":{"structuredContent":{"itineraries":[],"error":"boom"}}}')) as never, undefined, 0)).rejects.toThrow(/couldn't search/);
+  });
+});
 describe("Buy on or off", () => {
   const f = (off: string[], available: unknown, fail = false) => (async (u: string) => { if (fail) throw new Error("down"); return new Response(JSON.stringify(u.endsWith("/health") ? { capabilities: { disabledForReview: off, disabledTransient: [] } } : { groups: [{ items: [{ id: "flights.search", available }] }] })); }) as never;
   it("off, on, unclear, unreachable", async () => {

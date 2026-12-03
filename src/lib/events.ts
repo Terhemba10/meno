@@ -38,7 +38,7 @@ export const EVENTS: EventDef[] = [
   { kind: "cheapest_found", label: "Cheapest fare found", priority: "routine", group: "Fares" },
   { kind: "price_recheck", label: "Price re-check after timeout", priority: "routine", group: "Fares" },
   { kind: "av_signin", label: "Agent Vault sign-in", priority: "routine", group: "Booking" },
-  { kind: "approval_needed", label: "Booking prepared, approval needed", priority: "important", group: "Booking" },
+  { kind: "approval_needed", label: "Approval needed", priority: "important", group: "Booking" },
   { kind: "approval_received", label: "Approval received", priority: "important", group: "Booking" },
   { kind: "approval_denied", label: "Approval denied", priority: "important", group: "Booking" },
   { kind: "booking_confirmed", label: "Booking confirmed", priority: "important", group: "Booking" },

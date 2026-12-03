@@ -67,7 +67,7 @@ export default async function OverviewPage() {
 
       {pending.length > 0 && (
         <Card className="border-wait-dot/50">
-          <CardHeader title="Waiting for you" sub="Your approval in Agent Vault is the payment. Meno can't pay without it." />
+          <CardHeader title="Waiting for you" sub="Meno asks before it does anything. You book and pay for flights yourself." />
           <ul className="space-y-3">
             {pending.map((b) => (
               <li key={b.id} className="flex flex-col gap-3 rounded-lg bg-wait-bg p-4 sm:flex-row sm:items-center">

@@ -244,7 +244,7 @@ export function SettingsView({
       <Card>
         <CardHeader title="Fare checks" />
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Check every" htmlFor="interval" hint="Free checks on Kiwi.com. You get an alert only when something changes.">
+          <Field label="Check every" htmlFor="interval" hint="Free checks on Kiwi.com, up to 60 a day across your trips. You get an alert only when something changes.">
             <Select id="interval" defaultValue={String(user.check_every_min)} onChange={(e) => s.save({ check_every_min: Number(e.target.value) })}>
               {CHECK_EVERY.map((c) => (
                 <option key={c.min} value={c.min}>

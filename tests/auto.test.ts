@@ -91,7 +91,7 @@ describe("fair to Kiwi", () => {
   it("notices a 429 even when another search worked", async () => {
     let n = 0, told = 0;
     const q = { from: "DOH", to: "LOS", dateFrom: "2027-12-18", dateTo: "2027-12-18", adults: 1, cabin: "Economy", maxStops: 1, maxLayoverH: 8, nightFrom: null, nightTo: null, originTz: "Asia/Qatar" } as KiwiQuery;
-    await kiwiSearch(q, (async () => (n++ ? new Response("", { status: 429 }) : new Response('data: {"result":{"structuredContent":{"itineraries":[]}}}'))) as never, async () => void told++);
+    await expect(kiwiSearch(q, (async () => (n++ ? new Response("", { status: 429 }) : new Response('data: {"result":{"structuredContent":{"itineraries":[]}}}'))) as never, async () => void told++, 0)).rejects.toThrow(/no flights just now/);
     expect(told).toBe(1);
   });
 });

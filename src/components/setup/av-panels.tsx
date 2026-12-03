@@ -136,15 +136,11 @@ export function CardPanel({ cardLabel, limitsConfirmed, connected, tripMax = 120
         <dl className="mt-3 space-y-3 text-sm">
           <div>
             <dt className="font-medium">Per transaction: your trip&apos;s max price (${tripMax.toLocaleString("en-US")})</dt>
-            <dd className="text-muted">Nothing above your own budget can ever be paid, even if something goes wrong.</dd>
+            <dd className="text-muted">A card limit in Agent Vault applies to anything that uses the card.</dd>
           </div>
           <div>
             <dt className="font-medium">Require confirmation above: $20</dt>
-            <dd className="text-muted">Every flight then waits for your yes in Agent Vault. Meno can never pay for a ticket without you.</dd>
-          </div>
-          <div>
-            <dt className="font-medium">Practice mode: per transaction $40</dt>
-            <dd className="text-muted">While testing, every real fare gets blocked, so you can see the block safely.</dd>
+            <dd className="text-muted">Meno doesn&apos;t pay for flights. This protects your card from any agent.</dd>
           </div>
         </dl>
         <label className="mt-4 flex items-start gap-2 text-sm">

@@ -46,7 +46,7 @@ async function call(args: Obj, f: Fetch): Promise<Obj[]> {
   const j = JSON.parse(line ? line.slice(5) : t) as { result?: { isError?: boolean; structuredContent?: Obj; content?: { text?: string }[] } };
   if (!j.result || j.result.isError) throw new Error("Kiwi.com couldn't search just now.");
   const b = j.result.structuredContent ?? (JSON.parse(j.result.content?.[0]?.text ?? "{}") as Obj);
-  if (!Array.isArray(b.itineraries)) throw new Error("Kiwi.com couldn't search just now.");
+  if (!Array.isArray(b.itineraries) || (b.error && !(b.itineraries as unknown[]).length)) throw new Error("Kiwi.com couldn't search just now.");
   return b.itineraries as Obj[];
 }
 
@@ -104,12 +104,20 @@ export function readKiwi(list: Obj[], originTz: string): Fare[] {
 }
 
 /** Some searches may fail; one that works is enough. All failing is an error, never "no flights". */
-export async function kiwiSearch(q: KiwiQuery, f: Fetch = fetch, onLimited?: () => Promise<void>): Promise<Fare[]> {
-  const rs = await Promise.allSettled(kiwiSearches(q).map((a) => call(a, f)));
-  const good = rs.filter((r): r is PromiseFulfilledResult<Obj[]> => r.status === "fulfilled");
-  if (onLimited && rs.some((r) => r.status === "rejected" && (r.reason as { limited?: boolean })?.limited)) await onLimited();
-  if (!good.length) throw (rs[0] as PromiseRejectedResult).reason;
-  return readKiwi(good.flatMap((r) => r.value), q.originTz);
+export async function kiwiSearch(q: KiwiQuery, f: Fetch = fetch, onLimited?: () => Promise<void>, wait = 2000): Promise<Fare[]> {
+  for (let attempt = 0; ; attempt++) {
+    const rs = await Promise.allSettled(kiwiSearches(q).map((a) => call(a, f)));
+    const good = rs.filter((r): r is PromiseFulfilledResult<Obj[]> => r.status === "fulfilled");
+    const limited = rs.some((r) => r.status === "rejected" && (r.reason as { limited?: boolean })?.limited);
+    if (onLimited && limited) await onLimited();
+    if (!good.length) throw (rs[0] as PromiseRejectedResult).reason;
+    const list = good.flatMap((r) => r.value);
+    if (list.length) return readKiwi(list, q.originTz);
+    // Kiwi sometimes answers with nothing at all for a busy route: ask once more, then call it a fault.
+    // Saving it as "no flights" would empty the fare table.
+    if (attempt || limited) throw Object.assign(new Error("Kiwi.com returned no flights just now. Meno tries again later."), { quiet: true });
+    await new Promise((r) => setTimeout(r, wait));
+  }
 }
 
 /* ---------------- is Buy's paid flight search on? ---------------- */

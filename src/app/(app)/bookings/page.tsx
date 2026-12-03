@@ -12,11 +12,11 @@ import { dateTime, money } from "@/lib/format";
 export const metadata = { title: "Bookings" };
 
 const TABS: { key: BookingRow["status"]; label: string; empty: string }[] = [
-  { key: "prepared", label: "Prepared", empty: "Nothing prepared. Meno prepares a booking when a fare fits your rules." },
+  { key: "prepared", label: "Prepared", empty: "Nothing here. Meno sends you the booking link; you book yourself." },
   { key: "approval", label: "Waiting for approval", empty: "Nothing is waiting for you." },
   { key: "approved", label: "Approved", empty: "No approved bookings in progress." },
   { key: "booked", label: "Booked", empty: "No tickets booked yet." },
-  { key: "blocked", label: "Blocked", empty: "Nothing blocked. Agent Vault blocks a payment that's over your limit." },
+  { key: "blocked", label: "Blocked", empty: "Nothing blocked." },
   { key: "denied", label: "Denied", empty: "You haven't denied anything." },
 ];
 
@@ -29,7 +29,7 @@ function BookingRowView({ b, tz }: { b: BookingRow; tz: string }) {
             {b.route} · {b.airline} {b.flight} {b.sample ? <Badge tone="idle">Sample data</Badge> : null}
           </p>
           <p className="text-sm text-muted">
-            {b.depart && <>Departs {dateTime(b.depart, b.tz ?? "UTC")} local · </>}via {b.site ?? "—"} · paid with {b.card_label ?? "AV-CARD"} through Agent Vault
+            {b.depart && <>Departs {dateTime(b.depart, b.tz ?? "UTC")} local · </>}via {b.site ?? "—"} 
           </p>
         </div>
         <div className="text-right">

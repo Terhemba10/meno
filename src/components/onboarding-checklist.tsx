@@ -11,7 +11,7 @@ export function OnboardingChecklist({ steps, title = "Get Meno ready" }: { steps
     <Card>
       <CardHeader
         title={title}
-        sub={`${done} of ${steps.length} done. Meno can book only when every step is done.`}
+        sub={`${done} of ${steps.length} done. Finish the ones you need.`}
         action={
           <Link href="/get-started" className="inline-flex min-h-9 items-center rounded-lg bg-accent px-3 text-sm font-medium text-accent-fg hover:bg-accent-hover">
             Continue setup
