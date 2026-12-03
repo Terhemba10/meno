@@ -210,3 +210,31 @@ Not tested: "Check fares now" on the owner's own account, and the real Telegram 
 | Paid checks | Never, unless the user's "Automatic paid checks per day" is above 0 |
 | Kiwi.com limits | 60 a day for each user. Waits 30 minutes up to 6 hours when asked to slow down. |
 | Wrong scheduler secret | Refused (401) |
+
+# Final check before submission (3 December 2026)
+
+Older sections above describe earlier versions. This is the current state. Nothing was spent.
+
+| Area | Result | Notes |
+| --- | --- | --- |
+| Lint, types, build | Pass | 0 warnings |
+| Automatic tests | Pass | 226 |
+| Package security | Pass | 0 known problems |
+| Secrets in the repo and its history | Pass | 13 secret values searched for, none found. `.env.local` and `send.mjs` are git-ignored. |
+| Leftover code | Fixed | One unused file removed |
+| Same alert sent twice by two runs at once | Fixed | Each alert is now taken by one run (new test) |
+| Daily summary email | Fixed | Nothing called it. The fare timer does now. |
+| README story, claims and dates | Fixed | Matches the real data |
+| Pay in Nigeria rules | Pass | Owner only, one Approve each, daily limit, 1% guard, no second swap, tag on every transaction |
+| Approvals | Pass | Single use, 30 minutes, email needs the confirm page |
+| Scheduler door | Pass | 401 without the right secret, 405 for GET |
+| Telegram door | Pass | 401 without its secret |
+| Pages: Overview, Trips, Fare watch, Bookings, Approvals, Activity, Spending rules, Pay in Nigeria, Wallet, Settings, setup, agents, privacy, terms | Pass | Live site, 1440 and 390 wide, light and dark: no errors, nothing too wide |
+| Links | Pass | 28 links collected; the ones on Meno's own site open |
+| Free check, new DOH to DXB trip | Pass | Labelled "source: Kiwi.com", links go to kiwi.com, 0 paid |
+| No fare fits | Pass | Says why for each fare |
+| Check every | Pass | All 7 choices save |
+| Celoscan links | Pass | 3 fare payments, 2 swaps, 2 transfers, 2 approvals and the registration match. All 7 from the agent wallet carry the tag. |
+| One test alert | Pass | Sent once on Telegram and once by email |
+| Throwaway account | Deleted | |
+| Phone screens, real Approve on Telegram, 2FA, timer on cron-job.org | Needs Terhemba | |

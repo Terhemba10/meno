@@ -85,7 +85,7 @@ Meno finds the deal, checks your max booking price and asks Approve or Decline. 
 
 ## How Meno got here: Booking.com test → Kiwi.com
 
-**What we tested (29 November to 2 December 2026).** Meno signed in to Booking.com through Agent Vault. Agent Vault filled the owner's saved login, and Meno never saw the password. Booking.com sent a one-time code, and the owner typed it on Agent Vault's live page. Meno's own "Sign in to Booking.com" button worked from start to finish on 2 December.
+**What we tested (2 December 2026, the date in the Agent Vault log).** Meno signed in to Booking.com through Agent Vault. Agent Vault filled the owner's saved login, and Meno never saw the password. Booking.com sent a one-time code, and the owner typed it on Agent Vault's live page. Meno's own "Sign in to Booking.com" button worked from start to finish on 2 December.
 
 **The safety test.** On 2 December, a real $77 hotel checkout on Booking.com was blocked by the owner's $40 Agent Vault limit before any money moved (`limit_reached`). Agent Vault paused the card, and it was turned on again later.
 
