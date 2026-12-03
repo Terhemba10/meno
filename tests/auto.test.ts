@@ -125,6 +125,7 @@ describe("a scheduled check", () => {
   }
   it("alerts first, then stays silent, then speaks on a drop; the chart grows every time", async () => {
     const { db, go } = await live();
+    await run(db, "UPDATE users SET max_booking_usd = 40"); // a low max must not add a second message
     fares = [fare(1064)];
     await go();
     expect((await alerts(db as never)).map((a) => a.title)).toEqual(["First fare found · DOH → LOS $1,064"]);

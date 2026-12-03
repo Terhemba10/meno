@@ -441,6 +441,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       const st = state(ctx, String(trip_id));
       if (!t) return { error: "unknown trip" };
       if (!st.pick || st.pick.classification === "over-budget") return { error: "No bookable fare picked. Run pick_cheapest first." };
+      if (ctx.mode === "live" && st.pick.fare.source === "kiwi") return { skipped: true, reason: "The owner already has the booking link. Stop here for this trip." };
       const askUsd = convert(st.pick.total, t.currency, "USD", ctx.rates);
       if (overMaxBooking(ctx.user, askUsd)) {
         const text = `${t.from_code} → ${t.to_code} at ${money(askUsd)} is above your max booking price (${money(ctx.user.max_booking_usd!)}). Meno won't ask to book it.`;
@@ -452,7 +453,6 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
         st.bookingId = open.id;
         return { booking_id: open.id, status: open.status, note: "A booking for this trip is already open." };
       }
-      if (ctx.mode === "live" && st.pick.fare.source === "kiwi") return { skipped: true, reason: "The owner already has the booking link. Stop here for this trip." };
       if (ctx.mode === "live") {
         // the user books it themselves: Meno only asks, then gives the link
         const p = st.pick.fare;
