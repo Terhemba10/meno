@@ -238,3 +238,7 @@ Older sections above describe earlier versions. This is the current state. Nothi
 | One test alert | Pass | Sent once on Telegram and once by email |
 | Throwaway account | Deleted | |
 | Phone screens, real Approve on Telegram, 2FA, timer on cron-job.org | Needs Terhemba | |
+
+## Selling fare checks removed (3 December 2026)
+
+The seller endpoint, its page, settings, tests and packages are gone. Older sections that mention it describe code that no longer exists. Nothing was ever sold.

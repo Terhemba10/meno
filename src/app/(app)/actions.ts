@@ -259,18 +259,6 @@ export async function sendSummaryNowAction(): Promise<{ message: string }> {
   return { message: r.items ? "Couldn't send it just now. Try again in a minute." : "No routine updates are waiting for a summary yet." };
 }
 
-/* ---------------- selling fare checks (owner only) ---------------- */
-
-export async function saveSellerCapAction(n: number): Promise<{ ok: boolean; message: string }> {
-  const user = await requireUser();
-  if (!isOwner(user.email)) return { ok: false, message: "Only the owner can change this." };
-  if (!Number.isInteger(n) || n < 0 || n > 20) return { ok: false, message: "Choose a whole number from 0 to 20." };
-  await (await import("@/server/seller/seller")).setUpstreamCap(await db(), n);
-  await logActivity(await db(), user.id, { kind: "agent_log", title: "Fresh checks for other agents", detail: `Set to ${n} a day.`, tone: "idle" });
-  revalidatePath("/settings");
-  return { ok: true, message: "Saved." };
-}
-
 /* ---------------- "Pay in Nigeria" (owner only) ---------------- */
 
 const payout = () => import("@/server/payout/payout");

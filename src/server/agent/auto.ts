@@ -9,7 +9,7 @@ const day = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 /** True if this user may use Kiwi once more today. Two checks at once can't both take the last one. */
 export async function takeKiwi(db: DB, userId: string, now = Date.now()) {
-  const r = await run(db, "INSERT INTO seller_rate (k, slot, used) VALUES (?, ?, 1) ON CONFLICT(k, slot) DO UPDATE SET used = used + 1 WHERE used < ?", [`kiwi:${userId}`, day(now), KIWI_PER_DAY]);
+  const r = await run(db, "INSERT INTO free_checks (k, slot, used) VALUES (?, ?, 1) ON CONFLICT(k, slot) DO UPDATE SET used = used + 1 WHERE used < ?", [`kiwi:${userId}`, day(now), KIWI_PER_DAY]);
   return r.changes === 1;
 }
 

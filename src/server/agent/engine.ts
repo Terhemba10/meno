@@ -89,9 +89,7 @@ async function capSpend(ctx: RunContext) {
     ctx.user.id,
     start.toISOString(),
   ]);
-  // a fresh check bought for another agent counts too (owner only)
-  const sold = ctx.mode === "live" ? ((await one<{ s: number }>(ctx.db, "SELECT COALESCE(SUM(amount_usdt), 0) AS s FROM activity WHERE user_id = ? AND kind = 'agent_log' AND title LIKE 'Seller%' AND at >= ?", [ctx.user.id, start.toISOString()]))?.s ?? 0) : 0;
-  return (r?.s ?? 0) + sold;
+  return r?.s ?? 0;
 }
 
 const getTrip = (ctx: RunContext, id: string) => one<TripRow>(ctx.db, "SELECT * FROM trips WHERE id = ? AND user_id = ? AND sample = 0", [id, ctx.user.id]);
@@ -314,10 +312,6 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
         { sql: "UPDATE trips SET last_checked_at = ? WHERE id = ? AND user_id = ?", args: [nowIso(), t.id, ctx.user.id] },
       ];
       await ctx.db.batch(stmts, "write");
-      // only the OWNER's own live checks are resold; other users' checks never are
-      // Kiwi.com prices are never resold (its terms, 2.6.7)
-      if (ctx.mode === "live" && !result.source && !result.mock && !result.replayed && result.fares.length && q.adults === 1 && q.cabin === "Economy" && ctx.user.email === process.env.OWNER_EMAIL?.trim().toLowerCase())
-        await (await import("../seller/seller")).putCache(ctx.db, { from: q.origin, to: q.destination, date }, result.fares).catch(() => {});
 
       const tok = result.paid.token === "USDT" ? "USD₮" : result.paid.token;
       if (result.source === "kiwi") {

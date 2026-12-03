@@ -86,8 +86,6 @@ describe("Check fares now", () => {
     expect(JSON.parse(n[0].payload)).toMatchObject({ link: "https://kiwi.com/u/abc", linkLabel: "Open booking link" });
     expect(n[0].payload).toContain("Source: Kiwi.com");
     expect(await all(db, "SELECT id FROM action_approvals")).toHaveLength(0);
-    // Kiwi prices are never resold
-    expect(await all(db, "SELECT key FROM seller_cache")).toHaveLength(0);
     delete process.env.OWNER_EMAIL;
   });
   it("Buy on again: asks for the paid check, as before", async () => {

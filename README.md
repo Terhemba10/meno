@@ -30,7 +30,6 @@ He funded and approved both payments himself. The two people who got the money a
 | Agent Vault sign-in log | Two real test sign-ins, 2 Dec 2026, 19:29 and 20:27 (Riyadh). Test — Booking.com automation since disabled (terms A15.2). |
 | $40 limit block | Agent Vault refused a $77 hotel with `limit_reached`. Test — Booking.com automation since disabled (terms A15.2). |
 | Second-user test | [QA report](docs/QA-REPORT.md): another person signed in and connected their own Agent Vault. No payment. |
-| x402 seller endpoint | [`POST /api/x402/fare-check`](https://meno-sand.vercel.app/agents). No sale yet. |
 
 ## Where fares come from
 
@@ -39,7 +38,7 @@ He funded and approved both payments himself. The two people who got the money a
 | Buy flight search (x402 on Celo) | 0.023 USD₮, after your Approve | When it is on |
 | [Kiwi.com's public search for AI agents](https://mcp.kiwi.com) | Free | While Buy's search is off. Meno goes back to Buy by itself. |
 
-Kiwi results say "source: Kiwi.com" and have an "Open booking link" button. You book on Kiwi yourself. Kiwi's [terms](https://www.kiwi.com/en/pages/content/terms) (2.6.7) don't allow commercial use or reselling, so Kiwi prices never go into the fare checks Meno sells. We found no terms written only for Kiwi's AI search server.
+Kiwi results say "source: Kiwi.com" and have an "Open booking link" button. You book on Kiwi yourself. Kiwi's [terms](https://www.kiwi.com/en/pages/content/terms) (2.6.7, no commercial use or reselling) apply: Meno only shows the prices to you. We found no terms written only for Kiwi's AI search server.
 
 Automatic checks: each user picks 30 or 40 minutes, 1, 3, 6 or 12 hours, or Off. They are free. Meno sends an alert only for a new cheapest fare, a price drop, or a fare that enters the budget. Limits: 60 free checks a day for each user, and Meno waits when Kiwi.com asks it to slow down.
 
@@ -66,18 +65,6 @@ Safety: Celo mainnet only. Only the owner can send at launch. A daily limit (now
 | Second payment: transfer of 2,867.842476 cNGN | [`0xd88f…afde`](https://celoscan.io/tx/0xd88fa6ec5ff42ad82f0e13a54d28cadb02d032e40c150cbdd93fe66ab9aaafde) |
 
 Honest notes: the first real payment was made on 3 December 2026, funded by the owner. The swap worked, but Meno then read an old balance and stopped. The bug is fixed and tested, and the transfer was sent by hand with the owner's yes, without a second swap. [Textile's terms](https://app.textilecredit.com/terms) allow use except in listed places. We could not find cNGN's terms of use. The second payment ran from start to finish in Meno, with the fixed code. Turning cNGN into bank naira is done by the person, under the rules of the service they use.
-
-## Meno sells fare checks to other agents
-
-Rules and examples: [/agents](https://meno-sand.vercel.app/agents).
-
-Every caller pays 0.03 USD₮ for each answer, up to 60 paid requests an hour.
-
-- Meno sells its own analysis: one pick, price drops and the 14-day low. It credits the source (MrScraper data, bought through Buy). The list of fares isn't sold, because the reselling terms are unclear.
-- Payments go to Meno's agent wallet through Celo's x402 facilitator. No fares means no charge.
-- Answers are saved for 15 minutes. Fresh checks from the owner's wallet have a daily cap, 0 by default.
-- The total is fare + bags + seats when the source lists them. If not, Meno says "fees unknown".
-- Payments are open. Nothing has been sold yet.
 
 ## Book this (you book it yourself)
 

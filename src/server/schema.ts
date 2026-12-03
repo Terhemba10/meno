@@ -345,4 +345,16 @@ export const SCHEMA: string[] = [
   ALTER TABLE users ADD COLUMN check_every_min INTEGER NOT NULL DEFAULT 60;
   ALTER TABLE trips ADD COLUMN auto_claimed_at TEXT
   `,
+  // v12: the seller is gone. Free checks keep their own counter.
+  `
+  CREATE TABLE free_checks (k TEXT NOT NULL, slot TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (k, slot));
+  INSERT INTO free_checks (k, slot, used) SELECT k, slot, used FROM seller_rate WHERE k LIKE 'kiwi:%';
+  DROP TABLE seller_cache;
+  DROP TABLE seller_payments;
+  DROP TABLE seller_quota;
+  DROP TABLE seller_rate;
+  DROP TABLE seller_upstream;
+  DROP TABLE seller_replays;
+  DELETE FROM app_kv WHERE key LIKE 'seller:%'
+  `,
 ];

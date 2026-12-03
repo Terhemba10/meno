@@ -2,8 +2,7 @@ import { localToUtc, type Fare, type Layover } from "./rules";
 
 /**
  * Kiwi.com's own public flight-search server for AI agents (https://mcp.kiwi.com, tool "search-flight"). Free, no key.
- * Used only while Buy's paid flight search is off. Kiwi's terms (2.6.7) don't allow commercial use or reselling,
- * so these prices are shown to the user and never go into the fare checks Meno sells.
+ * Used only while Buy's paid flight search is off. Kiwi's terms (2.6.7) don't allow commercial use or reselling.
  */
 const KIWI = "https://mcp.kiwi.com";
 export const KIWI_LABEL = "Kiwi.com";
