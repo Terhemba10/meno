@@ -287,7 +287,7 @@ describe("real-run guards (live mode, no network)", () => {
     expect(await one(db, "SELECT day FROM auto_checks")).toBeNull(); // no automatic check was touched
   });
 
-  it("scheduled checks follow the same rule: 0 automatic checks means ask, not pay", async () => {
+  it("scheduled checks follow the same rule: 0 automatic checks means no payment and no question", async () => {
     const { openApprovals } = await import("@/server/approvals");
     const { db, user } = await setup();
     await createTrip(db, user.id, tripIn());
@@ -296,7 +296,7 @@ describe("real-run guards (live mode, no network)", () => {
     const liveAv = { ...av(user), mode: "live" as const, payRequest: async () => (paid++, { status: 200, body: [], amount: 0.023, token: "USDT", txHash: "0xabc" }) };
     await startRun(db, await fresh(db, user.id), { trigger: "cron", mode: "live", llm: null, rates: RATES, av: liveAv });
     expect(paid).toBe(0);
-    expect(await openApprovals(db, user.id)).toHaveLength(1);
+    expect(await openApprovals(db, user.id)).toHaveLength(0);
   });
 
   it("above the user's max booking price: says so, never asks to book", async () => {

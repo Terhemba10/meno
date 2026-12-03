@@ -24,7 +24,7 @@ export default async function SettingsPage() {
         timezone: u.timezone,
         display_currency: u.display_currency,
         paused: !!u.paused,
-        check_interval_h: u.check_interval_h,
+        check_every_min: u.check_every_min,
         x402_daily_cap: u.x402_daily_cap,
         approval_timer_min: u.approval_timer_min,
         summary_time: u.summary_time,

@@ -6,6 +6,7 @@ import type { UserRow } from "../auth/sessions";
 import { liveAgentVault, recordedAgentVault, type AgentVault } from "./agentvault";
 import { buyFlightsOn, kiwiSearch } from "./kiwi";
 import { one } from "../db";
+import { kiwiFine, kiwiLimited, kiwiPausedUntil, takeKiwi } from "./auto";
 import { liveRates } from "./fx";
 import { llmFor, type Llm } from "./llm";
 import { runAgent, type RunContext, type RunMode } from "./engine";
@@ -36,13 +37,33 @@ export async function startRun(
   user: UserRow,
   opts: { trigger: RunContext["trigger"]; budgetMs?: number; llm?: Llm | null; av?: AgentVault; mode?: RunMode; tripIds?: string[]; rates?: Record<string, number>; fareOverride?: RunContext["fareOverride"]; free?: RunContext["free"]; replay?: RunContext["replay"] } = { trigger: "manual" },
 ) {
-  const mode = opts.mode ?? modeFor(user);
+  let mode = opts.mode ?? modeFor(user);
   // Kiwi.com is free and used only while Buy's paid search is off
-  const free: RunContext["free"] = opts.free ?? (opts.mode || opts.replay || opts.av ? undefined : async (q) => ((await buyFlightsOn()) ? null : kiwiSearch(q)));
+  const free: RunContext["free"] = opts.free ?? (opts.mode || opts.replay || opts.av ? undefined : async (q) => {
+    if (await buyFlightsOn()) return null;
+    if (await kiwiPausedUntil(db)) throw Object.assign(new Error("Kiwi.com asked Meno to slow down. Meno tries again later."), { quiet: true });
+    if (!(await takeKiwi(db, user.id))) throw Object.assign(new Error("You used all 60 free checks for today."), { quiet: true });
+    let slow = false;
+    const fares = await kiwiSearch(q, fetch, async () => {
+      slow = true;
+      await kiwiLimited(db);
+    });
+    if (!slow) await kiwiFine(db);
+    return fares;
+  });
+  let freeOnly = false;
   let av = opts.av ?? (await agentVaultFor(db, user, mode));
   // a free check needs no Agent Vault sign-in (and this stand-in can't pay for anything)
+  // people without Agent Vault get the same real, free fares (never a practice run) while Buy is off
+  if (mode === "mock" && free && process.env.LIVE_X402 === "1" && !(await buyFlightsOn())) {
+    mode = "live";
+    freeOnly = true;
+  }
   if (!av && free && !(await buyFlightsOn()) && !(await one(db, "SELECT key FROM app_kv WHERE key = ?", [`x402:pending:${user.id}`])))
+{
     av = recordedAgentVault({ limits: { perTransaction: null, confirmAbove: null }, ownerAnswer: "ignore" });
+    freeOnly = true;
+  }
   if (!av) {
     // never fall back to MOCK silently in live mode: tell the owner, pay nothing
     const summary = "Agent Vault sign-in expired. Reconnect Agent Vault in Get started. Nothing was paid.";
@@ -66,6 +87,7 @@ export async function startRun(
     appUrl: process.env.APP_URL ?? "http://localhost:3000",
     fareOverride: opts.fareOverride,
     free,
+    freeOnly,
     replay: opts.replay,
   };
   const result = await runAgent(ctx);

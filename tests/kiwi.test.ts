@@ -46,7 +46,7 @@ describe("searching", () => {
   it("one search that works is enough; all failing is an error, not 'no flights'", async () => {
     let n = 0;
     expect(await kiwiSearch(Q, (async () => (n++ ? new Response("", { status: 500 }) : sse([trip()]))) as never)).toHaveLength(1);
-    await expect(kiwiSearch(Q, (async () => new Response("", { status: 429 })) as never)).rejects.toThrow(/429/);
+    await expect(kiwiSearch(Q, (async () => new Response("", { status: 429 })) as never)).rejects.toThrow(/busy/);
     await expect(kiwiSearch(Q, (async () => new Response('data: {"result":{"isError":true}}')) as never)).rejects.toThrow(/couldn't search/);
   });
   it("picks the cheapest VALID total, in your night window", () => {

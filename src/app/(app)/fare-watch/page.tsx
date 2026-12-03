@@ -4,6 +4,7 @@ import { Badge, Card, CardHeader, EmptyState, LinkButton, PageIntro, StatusBadge
 import { FareChart } from "@/components/fare-chart";
 import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
+import { nextCheck } from "@/server/agent/auto";
 import { kiwiLink } from "@/server/agent/kiwi";
 import { feeNote, historyNote } from "@/server/agent/price";
 import { latestFares, listTrips, pastChecks } from "@/server/repo";
@@ -16,6 +17,14 @@ export default async function FareWatchPage() {
   const d = await db();
   const trips = await listTrips(d, user.id);
   const data = await Promise.all(trips.map(async (t) => ({ history: await pastChecks(d, user.id, t.id), fares: await latestFares(d, user.id, t.id) })));
+  const auto = process.env.SCHEDULER_ENABLED === "1";
+  const nextLabel = (t: (typeof trips)[number]) => {
+    if (user.paused) return "Meno is paused";
+    if (t.status === "paused") return "this trip is paused";
+    if (t.date_to < new Date().toISOString().slice(0, 10)) return "the dates have passed";
+    const n = auto ? nextCheck(user.check_every_min, t) : null;
+    return n === null ? "only when you press Check fares now" : n <= new Date().getTime() + 60_000 ? "in a few minutes" : dateTime(new Date(n).toISOString(), user.timezone);
+  };
   if (!trips.length)
     return <EmptyState icon={LineChart} title="No fares to show yet" body="Create a trip and Meno starts watching its price. The chart fills in with every check." action={<LinkButton href="/trips/new">Create a trip</LinkButton>} />;
 
@@ -37,6 +46,11 @@ export default async function FareWatchPage() {
               sub={`Range ${money(t.min_price, t.currency)}–${money(t.max_price, t.currency)} · ${t.night_from ? `night window ${t.night_from}–${t.night_to} ${t.from_code} time` : "any departure time"}`}
               action={<StatusBadge status={t.status} />}
             />
+            {!t.sample && (
+              <p className="mb-3 text-sm text-muted">
+                Last checked: {t.last_checked_at ? dateTime(t.last_checked_at, user.timezone) : "not yet"} · Next check: {nextLabel(t)}
+              </p>
+            )}
             {history.length ? (
               <>
               {(note.lowest14 || note.drop || note.rise) && (

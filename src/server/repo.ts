@@ -1,3 +1,4 @@
+import { CHECK_EVERY } from "@/lib/check-every";
 import "server-only";
 import type { InStatement } from "@libsql/client";
 import { all, batch, newId, nowIso, one, run, type DB } from "./db";
@@ -61,7 +62,7 @@ export type TripInput = {
   minPrice: number; maxPrice: number; currency: string; passengerName?: string | null;
 };
 export type TripRow = {
-  last_checked_at?: string | null;
+  last_checked_at?: string | null; auto_claimed_at?: string | null;
   id: string; user_id: string; name: string;
   from_code: string; from_city: string; from_tz: string; from_airports: string;
   to_code: string; to_city: string; to_airports: string;
@@ -259,6 +260,7 @@ const SETTINGS: Record<string, (v: unknown) => unknown> = {
   theme: (v) => (v === "light" || v === "dark" || v === "system" ? v : undefined),
   display_currency: (v) => (typeof v === "string" && CURRENCIES.includes(v) ? v : undefined),
   paused: bool,
+  check_every_min: (v) => (v !== "" && v !== null && CHECK_EVERY.some((c) => c.min === Number(v)) ? Number(v) : undefined),
   check_interval_h: (v) => ([1, 3, 6].includes(Number(v)) ? Number(v) : undefined),
   x402_daily_cap: (v) => (Number(v) >= 0 && Number(v) <= 1 ? Math.round(Number(v) * 1000) / 1000 : undefined),
   approval_timer_min: (v) => ([15, 30, 60].includes(Number(v)) ? Number(v) : undefined),

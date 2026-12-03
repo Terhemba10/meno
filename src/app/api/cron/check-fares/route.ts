@@ -1,11 +1,11 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createHash, timingSafeEqual } from "node:crypto";
 
 /**
  * POST /api/cron/check-fares — called by an external scheduler (set up later).
  * Auth: header `x-cron-secret: <CRON_SECRET>`. Anything else gets 401.
- * The scheduler is OFF: until SCHEDULER_ENABLED=1 (Phase 4, with the owner's OK for paid
- * x402 calls), this route does no work and makes no payment.
+ * SCHEDULER_ENABLED=1 turns it on. Free Kiwi.com checks run on each user's own interval. Paid x402 checks run
+ * only inside that user's own "Automatic paid checks per day" (0 = never).
  */
 export const maxDuration = 60; // well under Vercel's limit; each run handles a small batch of trips
 
@@ -24,26 +24,22 @@ export async function POST(req: Request) {
   if (process.env.SCHEDULER_ENABLED !== "1") {
     return NextResponse.json({ ok: true, ran: false, reason: "Scheduler is off." });
   }
-  // due users: not paused, with at least one active trip not checked within their interval; a small batch per call
-  const { db, all } = await import("@/server/db");
-  const { startRun } = await import("@/server/agent/runner");
-  const d = await db();
-  const users = await all<import("@/server/auth/sessions").UserRow>(
-    d,
-    `SELECT u.* FROM users u WHERE u.paused = 0 AND EXISTS (
-       SELECT 1 FROM trips t WHERE t.user_id = u.id AND t.sample = 0 AND t.status != 'paused'
-       AND (t.last_checked_at IS NULL OR t.last_checked_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || u.check_interval_h || ' hours')))
-     ORDER BY u.id LIMIT 5`,
-  );
-  const started = Date.now();
-  const results: { user: string; summary: string }[] = [];
-  for (const u of users) {
-    if (Date.now() - started > 40_000) break;
-    const r = await startRun(d, u, { trigger: "cron", budgetMs: Math.max(5_000, 45_000 - (Date.now() - started)) });
-    results.push({ user: u.id.slice(0, 6), summary: r.summary });
-  }
-  await (await import("@/server/dispatch")).dispatch(d, { limit: 40 }).catch(() => {});
-  return NextResponse.json({ ok: true, ran: true, users: results.length, results });
+  // the answer goes out at once (schedulers give up after 30 s); the checks run right after it
+  after(async () => {
+    const { db } = await import("@/server/db");
+    const { startRun } = await import("@/server/agent/runner");
+    const { kiwiPausedUntil, takeDue } = await import("@/server/agent/auto");
+    const d = await db();
+    const started = Date.now();
+    if (!(await kiwiPausedUntil(d)))
+      while (Date.now() - started < 35_000) {
+        const [due] = await takeDue(d, 1);
+        if (!due) break;
+        await startRun(d, due.user, { trigger: "cron", llm: null, tripIds: [due.tripId], budgetMs: 45_000 - (Date.now() - started) }).catch(() => {});
+      }
+    await (await import("@/server/dispatch")).dispatch(d, { limit: 40 }).catch(() => {});
+  });
+  return NextResponse.json({ ok: true, ran: true }, { status: 202 });
 }
 
 export function GET() {

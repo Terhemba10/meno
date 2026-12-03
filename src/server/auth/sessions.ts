@@ -18,6 +18,7 @@ export type UserRow = {
   display_currency: string;
   paused: number;
   check_interval_h: number;
+  check_every_min: number;
   x402_daily_cap: number;
   approval_timer_min: number;
   summary_time: string;

@@ -199,3 +199,14 @@ Not tested: the fixed flow with a second real payment.
 | Kiwi prices in what Meno sells | Never (automatic test) |
 
 Not tested: "Check fares now" on the owner's own account, and the real Telegram and email alert.
+
+## Automatic fare checks (3 December 2026)
+
+| Check | Result |
+| --- | --- |
+| Check every | 30 or 40 minutes, 1, 3, 6, 12 hours, or Off. 1 hour for new users. |
+| Ten scheduler calls at once | One check per trip and interval |
+| Alerts | Only for a first fare, a price drop, a new cheapest fare, or a fare entering the budget |
+| Paid checks | Never, unless the user's "Automatic paid checks per day" is above 0 |
+| Kiwi.com limits | 60 a day for each user. Waits 30 minutes up to 6 hours when asked to slow down. |
+| Wrong scheduler secret | Refused (401) |

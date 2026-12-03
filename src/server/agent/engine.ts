@@ -13,6 +13,7 @@ import type { AgentVault, CatalogCard } from "./agentvault";
 import { feeNote, fareWarnings } from "./price";
 import { overMaxBooking, returnAutoCheck, takeAutoCheck } from "../user-limits";
 import { plainError } from "@/lib/plain-error";
+import { remember } from "./auto";
 import { dealBusy, flightSearchLink, requestCheckout, safeLink } from "./checkout";
 import { askApproval, recentlyDeclined, returnApproval, takeApproval } from "../approvals";
 import type { Llm, Msg, ToolSpec } from "./llm";
@@ -47,6 +48,8 @@ export type RunContext = {
   /** Re-process one already-paid live answer (no payment): replaces that check's rows, keeps its tx hash. */
   /** a free source to use instead of paying; answers null when the paid source is on */
   free?: (q: import("./kiwi").KiwiQuery) => Promise<Fare[] | null>;
+  /** this run has no real Agent Vault behind it: it may only use the free source */
+  freeOnly?: boolean;
   replay?: { tripId: string; date: string; body: unknown; txHash: string; amount: number; replacesCheckId: string };
 };
 
@@ -134,10 +137,16 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
         try {
           freeFares = await ctx.free({ from: t.from_code, to: t.to_code, dateFrom: t.date_from < today ? today : t.date_from, dateTo: t.date_to, returnFrom: t.trip_type === "round" ? t.return_from : null, returnTo: t.return_to, adults: t.adults, cabin: t.cabin, maxStops: t.max_stops, maxLayoverH: t.max_layover_h, nightFrom: t.night_from, nightTo: t.night_to, originTz: t.from_tz });
         } catch (e) {
+          // a limit is not news: scheduled checks just wait
+          if (ctx.trigger === "cron" && (e as { quiet?: boolean }).quiet) return { error: (e as Error).message };
           await record(ctx, { kind: "fare_check_done", title: `Fare check failed · ${t.from_code} → ${t.to_code}`, detail: `${plainError(e)} Nothing was paid.`, tone: "bad", tripId: t.id });
           return { error: (e as Error).message };
         }
       }
+      if (!freeFares && ctx.freeOnly) return { error: "Connect Agent Vault for paid fare checks." };
+      // scheduled: a paid check only with the user's own automatic paid checks. Meno doesn't keep asking.
+      if (!freeFares && ctx.mode === "live" && ctx.trigger === "cron" && ctx.user.auto_checks_per_day < 1 && !(await one(ctx.db, "SELECT key FROM app_kv WHERE key = ?", [`x402:pending:${ctx.user.id}`])))
+        return { error: "Automatic paid checks are 0. Nothing was paid." };
       const spent = await capSpend(ctx);
       if (!freeFares && !capAllows(spent, FLIGHTS_X402_PRICE, ctx.user.x402_daily_cap)) {
         const already = await one(ctx.db, "SELECT 1 AS x FROM activity WHERE user_id = ? AND kind = 'daily_cap_reached' AND at >= ?", [ctx.user.id, new Date().toISOString().slice(0, 10)]);
@@ -376,6 +385,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       st.pick = pick;
       const route = `${t.from_code} → ${t.to_code}`;
       if (!pick) {
+        if (ctx.trigger === "cron") return { result: "no-valid-fare" };
         await record(ctx, { kind: "fare_check_done", title: `Fare check done · ${route}`, detail: `${st.fares.length} fares, none fit your rules. Meno keeps watching and won't change your budget.`, tone: "idle", tripId: t.id }, {
           title: `No fare fits yet · ${route}`,
           body: `${st.fares.length} fares found for ${st.date}, none fit your rules. Meno keeps watching.`,
@@ -386,6 +396,9 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       const usd = convert(pick.total, t.currency, "USD", ctx.rates);
       await run(ctx.db, "UPDATE fare_checks SET cheapest_total_usd = ?, status = ? WHERE id = ? AND user_id = ?", [usd, pick.classification === "over-budget" ? "over-budget" : "ok", st.checkId, ctx.user.id]);
       const price = money(pick.total, t.currency);
+      // what is new since the last check? Scheduled checks only speak up when something is.
+      const why = await remember(ctx.db, t.id, { usd, flight: `${pick.fare.flight} ${pick.fare.departLocal}`, inBudget: pick.classification !== "over-budget" });
+      if (ctx.trigger === "cron" && !why && t.status !== "booked") return { result: pick.classification === "over-budget" ? "over-budget" : "no-change", message: "Nothing changed. Don't tell the owner. Stop here for this trip." };
       if (pick.classification === "over-budget") {
         await record(ctx, { kind: "fare_check_done", title: `Fare check done · ${route}`, detail: `Cheapest valid fare ${price} is over your max (${money(t.max_price, t.currency)}). Not booked: over budget.`, tone: "idle", tripId: t.id }, {
           title: `Over budget · ${route} ${price}`,
@@ -408,7 +421,7 @@ const tools: Record<string, { spec: ToolSpec; run: Handler }> = {
       const f = pick.fare;
       const deal = pick.classification === "great-deal" ? " · great deal" : "";
       await record(ctx, { kind: "cheapest_found", title: `Cheapest valid fare found${deal}`, detail: `${route} · ${f.airline} ${f.flight} · ${f.departLocal.replace("T", " ")} local · ${price} total ${!ctx.mode.startsWith("mock") && feeNote(f) ? `(${feeNote(f)!.toLowerCase()})` : "(incl. bags & fees)"}${fareWarnings(f).length ? ` · ${fareWarnings(f).join(" · ")}` : ""}`, tone: "watch", tripId: t.id }, {
-        title: `Cheapest fare · ${route} ${price}${deal}`,
+        title: `${ctx.trigger === "cron" && why ? `${why} · ` : "Cheapest fare · "}${route} ${price}${deal}`,
         ...(f.source === "kiwi" && f.bookingUrl ? { linkLabel: "Open booking link", priority: "important" as const } : {}),
         body: `${f.airline} ${f.flight}, departs ${f.departLocal.replace("T", " ")} local, ${price} total.${f.source === "kiwi" ? ` ${f.stops === 0 ? "Direct" : `${f.stops} stop${f.stops > 1 ? "s" : ""}`}. Source: Kiwi.com.` : ""}${ctx.mode === "live" && feeNote(f) ? ` ${feeNote(f)}.` : ""}${fareWarnings(f).length ? ` ${fareWarnings(f).join(". ")}.` : ""}`,
         link: f.source === "kiwi" && f.bookingUrl ? f.bookingUrl : appLink(ctx, "/fare-watch"),

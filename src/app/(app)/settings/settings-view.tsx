@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECK_EVERY } from "@/lib/check-every";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { CheckCircle2, ChevronRight, Circle, CircleDashed, Pause, Play, Send } from "lucide-react";
@@ -19,7 +20,7 @@ export type SettingsUser = {
   timezone: string;
   display_currency: string;
   paused: boolean;
-  check_interval_h: number;
+  check_every_min: number;
   x402_daily_cap: number;
   approval_timer_min: number;
   summary_time: string;
@@ -243,11 +244,13 @@ export function SettingsView({
       <Card>
         <CardHeader title="Fare checks" />
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Check every" htmlFor="interval">
-            <Select id="interval" defaultValue={String(user.check_interval_h)} onChange={(e) => s.save({ check_interval_h: Number(e.target.value) })}>
-              <option value="1">1 hour</option>
-              <option value="3">3 hours</option>
-              <option value="6">6 hours</option>
+          <Field label="Check every" htmlFor="interval" hint="Free checks on Kiwi.com. You get an alert only when something changes.">
+            <Select id="interval" defaultValue={String(user.check_every_min)} onChange={(e) => s.save({ check_every_min: Number(e.target.value) })}>
+              {CHECK_EVERY.map((c) => (
+                <option key={c.min} value={c.min}>
+                  {c.label}
+                </option>
+              ))}
             </Select>
           </Field>
           <Field label="Daily x402 cap (USD₮)" htmlFor="cap" hint="0 to 1. Each check costs 0.023 USD₮.">

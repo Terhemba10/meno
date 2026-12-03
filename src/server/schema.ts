@@ -340,4 +340,9 @@ export const SCHEMA: string[] = [
   `
   ALTER TABLE fare_checks ADD COLUMN source TEXT
   `,
+  // v11: automatic fare checks, every user's own interval in minutes (0 = off)
+  `
+  ALTER TABLE users ADD COLUMN check_every_min INTEGER NOT NULL DEFAULT 60;
+  ALTER TABLE trips ADD COLUMN auto_claimed_at TEXT
+  `,
 ];

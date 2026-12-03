@@ -39,6 +39,8 @@ Built for Celo's *Agents Open for Business* hackathon. Meno enters two tracks: *
 
 Kiwi results say "source: Kiwi.com" and have an "Open booking link" button. You book on Kiwi yourself. Kiwi's [terms](https://www.kiwi.com/en/pages/content/terms) (2.6.7) don't allow commercial use or reselling, so Kiwi prices never go into the fare checks Meno sells. We found no terms written only for Kiwi's AI search server.
 
+Automatic checks: each user picks 30 or 40 minutes, 1, 3, 6 or 12 hours, or Off. They are free. Meno sends an alert only for a new cheapest fare, a price drop, or a fare that enters the budget. Limits: 60 free checks a day for each user, and Meno waits when Kiwi.com asks it to slow down.
+
 ## Pay in Nigeria (Stablecoin Corridors, Textile FX)
 
 Pay a person in Nigeria in digital naira (cNGN) from USD₮, with one Approve on Telegram.
@@ -79,11 +81,28 @@ Every caller pays 0.03 USD₮ for each answer, up to 60 paid requests an hour.
 
 Meno finds the deal, checks your max booking price and asks Approve or Decline. After a yes, it gives you the link. You book and pay on the site yourself.
 
-## Honest note about Booking.com
+## How Meno got here: Booking.com test → Kiwi.com
 
-On 2 December 2026 we tested Booking.com sign-in and one hotel page through Agent Vault. We had not read Booking.com's terms first. [Section A15.2](https://www.booking.com/content/terms.html) forbids automated assistants without written permission, for sign-in, search and booking.
+**What we tested (29 November to 2 December 2026).** Meno signed in to Booking.com through Agent Vault. Agent Vault filled the owner's saved login, and Meno never saw the password. Booking.com sent a one-time code, and the owner typed it on Agent Vault's live page. Meno's own "Sign in to Booking.com" button worked from start to finish on 2 December.
 
-On 3 December 2026 we removed all of it. Meno can no longer open, read or fill in any website. The old log entries are kept and marked "test — Booking.com automation since disabled (terms A15.2)". No booking was made with it.
+**The safety test.** On 2 December, a real $77 hotel checkout on Booking.com was blocked by the owner's $40 Agent Vault limit before any money moved (`limit_reached`). Agent Vault paused the card, and it was turned on again later.
+
+| Date (Riyadh time) | Evidence | Where |
+| --- | --- | --- |
+| 2 Dec, 18:30, 19:29 and 20:27 | Signed in to Booking.com through Agent Vault | Meno's Activity; pictures 42 and 43 in `docs/demo` |
+| 2 Dec, 19:25 and 20:25 | Booking.com asked for a one-time code; the owner typed it | Meno's Activity |
+| 2 Dec, 19:08 | Blocked: over the $40 limit | Meno's Activity; picture 41 in `docs/demo` |
+| 29 Nov, 00:23 | x402 fare check, 0.023 USD₮ | [`0xe0ba…0e1c`](https://celoscan.io/tx/0xe0ba869ef59f468d15cd3f9e192899195c8cb0a9bfa23e972abf364225fa0e1c) |
+| 29 Nov, 00:35 | x402 fare check, 0.023 USD₮ | [`0x351e…b226`](https://celoscan.io/tx/0x351ead301fac05b5a7da74d732f1af1814005e1a38adf87216b2b3555c55b226) |
+| 29 Nov, 01:15 | x402 fare check, 0.023 USD₮ | [`0x8b58…11fa`](https://celoscan.io/tx/0x8b5804556455b68fa2e53c723319b959045869a57f8fd0b1abfc9849f55911fa) |
+
+The pictures stay on the owner's computer and are not in this repo, because they show private account pages. They are shown in the demo video with private details hidden. Old log entries are marked "test — Booking.com automation since disabled (terms A15.2)".
+
+**Why we stopped.** [Booking.com's terms](https://www.booking.com/content/terms.html) (A15.2) don't allow automated or AI assistants without written permission, also for bookings. We had not read them before the test. On 3 December we removed all Booking.com automation from Meno.
+
+**Why Kiwi.com.** Buy's flight search, our x402 source, was switched off for review. Kiwi.com publishes a search server for AI agents. Meno now gets live fares from Kiwi.com and sends you the booking link, and you book yourself. Buy (x402 on Celo) comes back on by itself when it returns.
+
+No booking was ever completed by Meno on Booking.com.
 
 ## Wallets and on-chain identity (Celo mainnet)
 | Role | Address | |

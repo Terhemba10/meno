@@ -40,6 +40,7 @@ async function call(args: Obj, f: Fetch): Promise<Obj[]> {
     method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, signal: AbortSignal.timeout(25_000), cache: "no-store",
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "search-flight", arguments: args } }),
   });
+  if (r.status === 429 || r.status === 503) throw Object.assign(new Error("Kiwi.com is busy. Meno waits a while."), { limited: true });
   if (!r.ok) throw new Error(`Kiwi.com answered ${r.status}.`);
   const t = await r.text();
   const line = t.split("\n").find((l) => l.startsWith("data:"));
@@ -104,9 +105,10 @@ export function readKiwi(list: Obj[], originTz: string): Fare[] {
 }
 
 /** Some searches may fail; one that works is enough. All failing is an error, never "no flights". */
-export async function kiwiSearch(q: KiwiQuery, f: Fetch = fetch): Promise<Fare[]> {
+export async function kiwiSearch(q: KiwiQuery, f: Fetch = fetch, onLimited?: () => Promise<void>): Promise<Fare[]> {
   const rs = await Promise.allSettled(kiwiSearches(q).map((a) => call(a, f)));
   const good = rs.filter((r): r is PromiseFulfilledResult<Obj[]> => r.status === "fulfilled");
+  if (onLimited && rs.some((r) => r.status === "rejected" && (r.reason as { limited?: boolean })?.limited)) await onLimited();
   if (!good.length) throw (rs[0] as PromiseRejectedResult).reason;
   return readKiwi(good.flatMap((r) => r.value), q.originTz);
 }
