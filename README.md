@@ -1,27 +1,29 @@
 # Meno
 
-**Meno remembers to book your flight.** It watches fares for any route, picks the cheapest one inside your budget, and asks you on Telegram and email. You tap **Approve**, then book on the site yourself. It pays for fare data from your own **Agent Vault** wallet and never sees your card or password.
+**Meno is an AI travel agent on Celo.** It watches flight fares, picks the cheapest one that fits your rules, and sends you the booking link on Telegram and email. It also pays people in Nigeria in digital naira. You book flights yourself, and you approve every payment. Meno never sees your card or password.
 
 Built for Celo's *Agents Open for Business* hackathon. Meno enters two tracks: **Agent Vault** (Self Labs) and **Stablecoin Corridors** (Textile FX).
 
 ## Who it's for
-- It's 10 pm, you're home tired after work, and your December trip slipped your mind. At 11:40 pm Telegram buzzes: *"Doha → Lagos, Dec 20, 23:40, $1,080, cheapest this week. Approve?"*
-- A student in exam season who forgot the flight home for the holidays.
-- Someone who's been saying "I'll book it tomorrow" for two weeks.
-- A busy son flying his mum from Abuja to Dubai: set it once, approve when Meno finds the cheapest night flight in budget.
+- People living away from home who don't know when to buy a flight.
+- People who send money to family and friends in Nigeria.
 
 ## Named user story
 
-> Placeholders. They are filled in only after a real booking.
+Terhemba is a Nigerian living in Doha, Qatar. He built Meno for two jobs of his own.
 
-**[NAME]** needed **[TRIP, e.g. Doha → Lagos]** on **[DATES]**. Meno checked the fares **[NUMBER]** times, found **[FARE FOUND]**, and asked first. [NAME] pressed Approve. Booking reference: **[BOOKING REF]**.
+**Paying people back home.** Before Meno, he sent money through a friend or agent in Doha who had naira. It cost roughly $3–10 each time and took 1–2 days. On 3 December 2026 he used Meno to pay a family member 2,881 cNGN and a friend 2,867 cNGN. The second payment arrived 16 seconds after he pressed Approve. His family receives cNGN and may pay a fee to change it to bank naira.
+
+**Finding a flight home.** Before Meno, he checked airline websites a few times a week and never knew when to buy. Meno made 3 paid checks (0.023 USD₮ each) and, later, free checks for Doha to Lagos. On 28 November it picked Qatar Airways QR 1407 at $959. On 3 December it found the same flight at $1,064 and sent him the booking link.
+
+He funded and approved both payments himself. The two people who got the money are not on the team. A second person signed in and connected their own Agent Vault, but made no payment. There are no independent paying users yet.
 
 ## Verify in 1 minute
 
 | What | Proof |
 | --- | --- |
 | ERC-8004 agent #10176 | [Registration transaction](https://celoscan.io/tx/0xc35ddd7e07da36a768bb84f70b28bfa8f1d4dbfac9cc9f25bee5cd25ceb0ddbc) and [registration file](https://meno-sand.vercel.app/agent-registration.json) |
-| Attribution tag | `celo_3b809d9d0629`, in that same transaction |
+| Attribution tag | `celo_3b809d9d0629`, in that transaction and in all 6 Pay in Nigeria transactions |
 | x402 payment 1 | [`0xe0ba…0e1c`](https://celoscan.io/tx/0xe0ba869ef59f468d15cd3f9e192899195c8cb0a9bfa23e972abf364225fa0e1c) |
 | x402 payment 2 | [`0x351e…b226`](https://celoscan.io/tx/0x351ead301fac05b5a7da74d732f1af1814005e1a38adf87216b2b3555c55b226) |
 | x402 payment 3 | [`0x8b58…11fa`](https://celoscan.io/tx/0x8b5804556455b68fa2e53c723319b959045869a57f8fd0b1abfc9849f55911fa) |
@@ -75,7 +77,7 @@ Every caller pays 0.03 USD₮ for each answer, up to 60 paid requests an hour.
 - Payments go to Meno's agent wallet through Celo's x402 facilitator. No fares means no charge.
 - Answers are saved for 15 minutes. Fresh checks from the owner's wallet have a daily cap, 0 by default.
 - The total is fare + bags + seats when the source lists them. If not, Meno says "fees unknown".
-- Payments open once the owner adds an `X402_API_KEY`.
+- Payments are open. Nothing has been sold yet.
 
 ## Book this (you book it yourself)
 
@@ -118,7 +120,7 @@ Why two wallets: Agent Vault's wallet can only pay Buy x402 routes (its only wal
 
 **Sign-in security:** optional two-factor sign-in (authenticator app with backup codes, or an email code). Keys are encrypted; codes are stored only as hashes.
 
-**Your own limits:** every user sets their own budget for each trip, daily x402 cap, automatic paid checks per day (0 by default) and max booking price. With 0 automatic checks, Meno sends Approve and Decline buttons before every paid check. Each approval works once, for 30 minutes, and pays only from that user's own Agent Vault wallet. Agent Vault's own approvals always happen in Agent Vault.
+**Your own limits:** every user sets their own budget for each trip, daily x402 cap, automatic paid checks per day (0 by default) and max booking price. With 0 automatic checks, Meno sends Approve and Decline buttons before every paid check you start, and never starts one by itself. Each approval works once, for 30 minutes, and pays only from that user's own Agent Vault wallet. Agent Vault's own approvals always happen in Agent Vault.
 
 **Tested by a second user:** on 2 December 2026 another person signed in on the live site with Google and connected their own Agent Vault. They made no payment.
 
@@ -142,7 +144,7 @@ Why two wallets: Agent Vault's wallet can only pay Buy x402 routes (its only wal
 - Secrets live in `.env.local` (git-ignored). `.env.example` has empty values.
 
 ## Live
-**https://meno-sand.vercel.app** (Vercel + Turso). Real x402 fare checks run from production, each one approved by the owner. Accounts that haven't connected Agent Vault get a practice run, clearly labelled MOCK, with no payment.
+**https://meno-sand.vercel.app** (Vercel + Turso). Free fare checks run on the live site for every account. The three paid x402 checks ran there too, each approved by the owner.
 
 ## Run locally
 ```powershell

@@ -37,7 +37,9 @@ export async function POST(req: Request) {
         if (!due) break;
         await startRun(d, due.user, { trigger: "cron", llm: null, tripIds: [due.tripId], budgetMs: 45_000 - (Date.now() - started) }).catch(() => {});
       }
-    await (await import("@/server/dispatch")).dispatch(d, { limit: 40 }).catch(() => {});
+    const { dispatch, sendDailySummaries } = await import("@/server/dispatch");
+    await dispatch(d, { limit: 40 }).catch(() => {});
+    await sendDailySummaries(d).catch(() => {});
   });
   return NextResponse.json({ ok: true, ran: true }, { status: 202 });
 }

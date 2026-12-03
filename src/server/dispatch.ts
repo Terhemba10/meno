@@ -100,6 +100,9 @@ export async function dispatch(db: DB, opts: { userId?: string; limit?: number; 
       const pr = await all<{ kind: string; telegram: number; email: number }>(db, "SELECT kind, telegram, email FROM notification_prefs WHERE user_id = ?", [u.id]);
       prefsCache.set(u.id, Object.fromEntries(pr.map((x) => [x.kind, x])));
     }
+    // take it first: two runs at the same moment never send the same alert twice. After a crash it is free again in 2 minutes.
+    const mine = await run(db, "UPDATE notifications SET next_attempt_at = ? WHERE id = ? AND status IN ('queued', 'failed-retrying') AND (next_attempt_at IS NULL OR next_attempt_at <= ?)", [new Date(Date.parse(now) + 120_000).toISOString(), r.id, now]);
+    if (mine.changes !== 1) continue;
     const p: Payload = JSON.parse(r.payload ?? "{}");
     const pref = prefsCache.get(u.id)![p.kind];
     if (pref && !pref[r.channel]) {

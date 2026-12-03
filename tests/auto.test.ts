@@ -193,3 +193,17 @@ describe("the scheduler's door", () => {
     expect(jobs).toHaveLength(1);
   });
 });
+
+describe("alerts", () => {
+  it("five runs at the same moment send each alert once", async () => {
+    const { dispatch } = await import("@/server/dispatch");
+    const { enqueue } = await import("@/server/notify");
+    const { db, u } = await setup();
+    await run(db, "UPDATE users SET telegram_chat_id = '1' WHERE id = ?", [u.id]);
+    await enqueue(db, u.id, { kind: "agent_note", title: "T", body: "B" });
+    let tg = 0, mail = 0;
+    const senders = { telegram: async () => (tg++, { ok: true, status: 200 }), email: async () => (mail++, { ok: true }), sleep: async () => {} };
+    await Promise.all(Array.from({ length: 5 }, () => dispatch(db, { senders: senders as never })));
+    expect([tg, mail <= 1]).toEqual([1, true]);
+  });
+});
