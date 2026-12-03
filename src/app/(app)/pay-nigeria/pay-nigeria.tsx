@@ -14,7 +14,7 @@ const LABEL: Record<string, [string, Tone]> = {
 };
 const RUN = ["approved", "approving", "ready", "swapping", "swapped", "sending"];
 
-export function PayNigeria({ on, limit, used, people, pays }: { on: boolean; limit: number; used: string; people: Person[]; pays: Pay[] }) {
+export function PayNigeria({ available, on, limit, used, people, pays }: { on: boolean; limit: number; used: string; people: Person[]; pays: Pay[]; available: string | null }) {
   const router = useRouter();
   const [who, setWho] = useState("");
   const [kind, setKind] = useState("NGN");
@@ -49,7 +49,7 @@ export function PayNigeria({ on, limit, used, people, pays }: { on: boolean; lim
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader title="Send a payment" sub={`Used today: ${used} of ${limit} USD₮.`} />
+        <CardHeader title="Send a payment" action={<p className="text-sm font-semibold">{available === null ? "Balance not read" : `Available: ${available} USD₮`}</p>} sub={`Used today: ${used} of ${limit} USD₮.`} />
         <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); go(async () => { setMsg((await requestPayoutAction({ recipientId: who, kind, amount })).message); router.refresh(); }); }}>
           <Field label="Who" htmlFor="pn-who">
             <select id="pn-who" className={inputCls} value={who} onChange={(e) => setWho(e.target.value)}>

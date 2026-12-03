@@ -2,6 +2,8 @@ import { AlertTriangle, Coins } from "lucide-react";
 import { Card, CardHeader, PageIntro } from "@/components/ui";
 import { WalletFunding } from "@/components/setup/wallet-card";
 import { WalletAddressForm } from "@/components/setup/wallet-address-form";
+import { PaymentsWallet } from "./payments-wallet";
+import { isOwner } from "@/server/payout/payout";
 import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
 import { x402Payments } from "@/server/repo";
@@ -17,7 +19,14 @@ export default async function WalletPage() {
   const payments = await x402Payments((await db()), user.id);
   return (
     <div className="space-y-6">
-      <PageIntro>Your Agent Vault wallet on Celo mainnet. It pays only for live fare checks ({usdt(FLIGHTS_X402_PRICE)} each). Flights are paid by your card.</PageIntro>
+      <PageIntro>
+        <strong>Agent Vault wallet:</strong> pays only for live fare checks ({usdt(FLIGHTS_X402_PRICE)} each).
+        {isOwner(user) && (
+          <span className="mt-1 block">
+            <strong>Meno&apos;s payments wallet:</strong> pays people in Nigeria, and you approve each payment.
+          </span>
+        )}
+      </PageIntro>
 
       {bal && bal.total < 0.2 && (
         <p className="flex items-center gap-2 rounded-lg bg-bad-bg p-4 text-sm font-medium text-bad-fg" role="alert">
@@ -26,7 +35,7 @@ export default async function WalletPage() {
       )}
 
       <Card>
-        <CardHeader title={user.wallet_address ? "Add funds" : "Connect your wallet address"} />
+        <CardHeader title={user.wallet_address ? "Agent Vault wallet" : "Connect your wallet address"} sub={user.wallet_address ? "Used for fare checks" : undefined} />
         {user.wallet_address ? <WalletFunding address={user.wallet_address} balances={bal} /> : <WalletAddressForm />}
       </Card>
 
@@ -36,6 +45,8 @@ export default async function WalletPage() {
           <WalletAddressForm initial={user.wallet_address} />
         </Card>
       )}
+
+      {isOwner(user) && <PaymentsWallet tz={user.timezone} />}
 
       <Card>
         <CardHeader title="x402 payments" sub="One payment per live fare check, each with its Celo transaction" />
