@@ -242,3 +242,16 @@ Older sections above describe earlier versions. This is the current state. Nothi
 ## Selling fare checks removed (3 December 2026)
 
 The seller endpoint, its page, settings, tests and packages are gone. Older sections that mention it describe code that no longer exists. Nothing was ever sold.
+
+## AskBots review (3 December 2026, 5/10) and fixes (4 December 2026)
+
+| Finding | Result |
+| --- | --- |
+| "/" showed only a sign-in wall | Fixed: signed-out visitors get a public front page |
+| /llms.txt, /robots.txt, discovery files, openapi.json were 404 | Fixed: all added, plus sitemap, skill.md and public JSON. `ai-plugin.json` (an old OpenAI plugin format) was not added. |
+| No exact price | Fixed: /pricing |
+| Claims couldn't be checked; cNGN balance showed 0 | Fixed: proof links, code links, and why the balance is zero |
+| AI feature couldn't be tested without signing in | Explained on /about. No public AI input was added. |
+| Agents can't act without a person | Kept on purpose: no API to act on accounts or spend |
+| Privacy page missed recipients, Kiwi.com, Buy and Textile FX; terms and descriptions were out of date | Fixed |
+| Automatic tests | 214 pass |
