@@ -4,6 +4,11 @@
 
 Built for Celo's *Agents Open for Business* hackathon. Meno enters two tracks: **Agent Vault** (Self Labs) and **Stablecoin Corridors** (Textile FX).
 
+## Watch the demo
+
+- **Video (3 minutes):** [youtu.be/G4-1T4Gm2Wc](https://youtu.be/G4-1T4Gm2Wc)
+- **X post:** [@CryptoPabl81542 on Meno](https://x.com/CryptoPabl81542/status/2128663387223560428)
+
 ## Public pages and files
 
 [What is Meno?](https://meno-sand.vercel.app/about) · [Pricing](https://meno-sand.vercel.app/pricing) · [llms.txt](https://meno-sand.vercel.app/llms.txt) · [agent card](https://meno-sand.vercel.app/.well-known/agent.json) · [openapi.json](https://meno-sand.vercel.app/openapi.json) · [public info](https://meno-sand.vercel.app/api/public/info). All read only, with no account data.
