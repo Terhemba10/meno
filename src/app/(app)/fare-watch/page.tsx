@@ -8,6 +8,7 @@ import { nextCheck } from "@/server/agent/auto";
 import { kiwiLink } from "@/server/agent/kiwi";
 import { feeNote, historyNote } from "@/server/agent/price";
 import { latestFares, listTrips, pastChecks } from "@/server/repo";
+import { fareStats, periodLines } from "@/server/stats";
 import { dateOnly, dateTime, durationMins, money, timeOnly } from "@/lib/format";
 
 export const metadata = { title: "Fare watch" };
@@ -17,6 +18,11 @@ export default async function FareWatchPage() {
   const d = await db();
   const trips = await listTrips(d, user.id);
   const data = await Promise.all(trips.map(async (t) => ({ history: await pastChecks(d, user.id, t.id), fares: await latestFares(d, user.id, t.id) })));
+  const stats = await fareStats(d, user.id);
+  const statLines = (id?: string) => {
+    const p = id ? stats.trips[id] : stats.total;
+    return p ? periodLines(p, user.timezone) : ["No saved fare checks yet."];
+  };
   const auto = process.env.SCHEDULER_ENABLED === "1";
   const nextLabel = (t: (typeof trips)[number]) => {
     if (user.paused) return "Meno is paused";
@@ -31,6 +37,12 @@ export default async function FareWatchPage() {
   return (
     <div className="space-y-6">
       <PageIntro>The cheapest valid fare per check, by total price (fare + bags + seats when the source lists them). The dashed lines are your budget (USD).</PageIntro>
+      <Card>
+        <CardHeader title="Checks and alerts, all trips" sub="Counted from your saved history only. Sample data and practice runs are left out." />
+        <ul className="space-y-1 text-sm">
+          {statLines().map((l) => <li key={l}>{l}</li>)}
+        </ul>
+      </Card>
       {trips.map((t, i) => {
         const { history, fares } = data[i];
         const note = historyNote(history);
@@ -50,6 +62,11 @@ export default async function FareWatchPage() {
               <p className="mb-3 text-sm text-muted">
                 Last checked: {t.last_checked_at ? dateTime(t.last_checked_at, user.timezone) : "not yet"} · Next check: {nextLabel(t)}
               </p>
+            )}
+            {!t.sample && (
+              <ul aria-label="Checks and alerts for this trip" className="mb-3 space-y-1 text-sm text-muted">
+                {statLines(t.id).map((l) => <li key={l}>{l}</li>)}
+              </ul>
             )}
             {history.length ? (
               <>

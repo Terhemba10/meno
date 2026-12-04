@@ -1,4 +1,5 @@
 import "server-only";
+import { fareStats, periodLines } from "./stats";
 import { all, one, run, type DB } from "./db";
 import type { UserRow } from "./auth/sessions";
 import { alertEmail, emailBlocked, NEEDS_DOMAIN, sendEmail, summaryEmail, type Mail, type SendResult } from "./email";
@@ -178,6 +179,17 @@ function localNow(tz: string, d = new Date()) {
   return { date: `${p.year}-${p.month}-${p.day}`, hm: `${p.hour}:${p.minute}` };
 }
 
+/** The stats block of the summary: all trips, then each trip with saved checks. Empty before the first check. */
+async function summaryStats(db: DB, u: UserRow, now?: Date) {
+  const st = await fareStats(db, u.id, now);
+  if (!st.total.since) return [];
+  const trips = await all<{ id: string; from_code: string; to_code: string }>(db, "SELECT id, from_code, to_code FROM trips WHERE user_id = ? AND sample = 0 ORDER BY date_from, id", [u.id]);
+  return [
+    { label: "All trips", lines: periodLines(st.total, u.timezone) },
+    ...trips.filter((t) => st.trips[t.id]?.since).map((t) => ({ label: `${t.from_code} → ${t.to_code}`, lines: periodLines(st.trips[t.id], u.timezone) })),
+  ];
+}
+
 /**
  * The daily summary email at each user's chosen local time (default 21:00) with every routine
  * update since the last summary. `force` sends now (Settings button).
@@ -200,7 +212,7 @@ export async function sendDailySummaries(db: DB, opts: { userId?: string; force?
       if (!opts.force) await run(db, "UPDATE users SET last_summary_date = ? WHERE id = ?", [date, u.id]);
       continue;
     }
-    const mail = summaryEmail({ items: items.map((i) => ({ title: i.title, body: (JSON.parse(i.payload ?? "{}") as Payload).body ?? "", at: i.created_at })), timeZone: u.timezone, appUrl });
+    const mail = summaryEmail({ items: items.map((i) => ({ title: i.title, body: (JSON.parse(i.payload ?? "{}") as Payload).body ?? "", at: i.created_at })), timeZone: u.timezone, appUrl, stats: await summaryStats(db, u, opts.now) });
     const res = await s.email({ to: u.email, ...mail });
     if (res.ok) {
       await db.batch(

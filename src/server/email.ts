@@ -107,16 +107,21 @@ export function alertEmail(a: { title: string; body: string; link?: string | nul
 }
 
 /** The once-a-day email with every routine update. */
-export function summaryEmail(a: { items: { title: string; body: string; at: string }[]; timeZone: string; appUrl: string }): Omit<Mail, "to"> {
+export function summaryEmail(a: { items: { title: string; body: string; at: string }[]; timeZone: string; appUrl: string; stats?: { label: string; lines: string[] }[] }): Omit<Mail, "to"> {
+  const stats = a.stats ?? [];
+  const statsHtml = stats.length
+    ? `<h2 style="margin:20px 0 4px;font-size:15px;color:#0f172a">Checks and alerts</h2>${stats.map((s) => `<p style="margin:8px 0 0;font-size:13px;line-height:20px;color:#4b5563"><strong style="color:#0f172a">${esc(s.label)}</strong><br>${s.lines.map((l) => esc(l)).join("<br>")}</p>`).join("")}`
+    : "";
+  const statsText = stats.length ? `\n\nChecks and alerts\n${stats.map((s) => `${s.label}\n${s.lines.join("\n")}`).join("\n")}` : "";
   const fmt = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeStyle: "short", timeZone: a.timeZone }).format(new Date(iso));
   const rows = a.items
     .map((i) => `<tr><td style="padding:8px 0;border-top:1px solid #eef1f5;font-size:14px;color:#0f172a"><strong>${esc(i.title)}</strong><br><span style="color:#4b5563">${esc(i.body)} · ${fmt(i.at)}</span></td></tr>`)
     .join("");
   return {
     subject: `Your Meno summary: ${a.items.length} update${a.items.length === 1 ? "" : "s"} today`,
-    text: `Your Meno summary\n\n${a.items.map((i) => `• ${i.title} (${fmt(i.at)}): ${i.body}`).join("\n")}\n\n${a.appUrl}/activity`,
+    text: `Your Meno summary\n\n${a.items.map((i) => `• ${i.title} (${fmt(i.at)}): ${i.body}`).join("\n")}${statsText}\n\n${a.appUrl}/activity`,
     html: shell(
-      `<h1 style="margin:0 0 12px;font-size:19px;color:#0f172a">Today with Meno</h1><table role="presentation" width="100%">${rows}</table>
+      `<h1 style="margin:0 0 12px;font-size:19px;color:#0f172a">Today with Meno</h1><table role="presentation" width="100%">${rows}</table>${statsHtml}
 <p style="margin:20px 0 0"><a href="${esc(a.appUrl)}/activity" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:8px">See all activity</a></p>`,
       `${a.items.length} updates from Meno today`,
     ),
