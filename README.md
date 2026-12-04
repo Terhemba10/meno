@@ -23,7 +23,7 @@ Terhemba is a Nigerian living in Doha, Qatar. He built Meno for two jobs of his 
 
 **Paying people back home.** Before Meno, he sent money through a friend or agent in Doha who had naira. It cost roughly $3–10 each time and took 1–2 days. On 3 December 2026 he used Meno to pay a family member 2,881 cNGN and a friend 2,867 cNGN. The second payment arrived 16 seconds after he pressed Approve. His family receives cNGN and may pay a fee to change it to bank naira.
 
-**Finding a flight home.** Before Meno, he checked airline websites a few times a week and never knew when to buy. Meno made 3 paid checks (0.023 USD₮ each) and, later, free checks for Doha to Lagos. On 28 November it picked Qatar Airways QR 1407 at $959. On 3 December it found the same flight at $1,064 and sent him the booking link.
+**Finding a flight home.** Before Meno, he checked airline websites a few times a week and never knew when to buy. Meno made 3 paid checks (0.023 USD₮ each) and, later, free checks for Doha to Lagos. On 29 November it picked Qatar Airways QR 1407 at $959. On 3 December it found the same flight at $1,064 and sent him the booking link.
 
 He funded and approved both payments himself. The two people who got the money are not on the team. A second person signed in and connected their own Agent Vault, but made no payment. There are no independent paying users yet.
 
