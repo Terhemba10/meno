@@ -30,6 +30,9 @@ export async function POST(req: Request) {
     const { startRun } = await import("@/server/agent/runner");
     const { kiwiPausedUntil, takeDue } = await import("@/server/agent/auto");
     const d = await db();
+    const { dispatch, sendDailySummaries } = await import("@/server/dispatch");
+    // first, so a long round of fare checks can never push the daily summary past the run's time limit
+    await sendDailySummaries(d).catch(() => {});
     const started = Date.now();
     if (!(await kiwiPausedUntil(d)))
       while (Date.now() - started < 35_000) {
@@ -37,9 +40,7 @@ export async function POST(req: Request) {
         if (!due) break;
         await startRun(d, due.user, { trigger: "cron", llm: null, tripIds: [due.tripId], budgetMs: 45_000 - (Date.now() - started) }).catch(() => {});
       }
-    const { dispatch, sendDailySummaries } = await import("@/server/dispatch");
     await dispatch(d, { limit: 40 }).catch(() => {});
-    await sendDailySummaries(d).catch(() => {});
   });
   return NextResponse.json({ ok: true, ran: true }, { status: 202 });
 }

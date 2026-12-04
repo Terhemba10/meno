@@ -66,7 +66,13 @@ export type UserRow = {
   ask_before_check: number;
   auto_checks_per_day: number;
   max_booking_usd: number | null;
+  daily_summary: number | null;
+  last_summary_tg_date: string | null;
 };
+
+/** The daily summary switch. Until someone chooses: on for the owner, off for everyone else. */
+export const summaryOn = (u: Pick<UserRow, "email" | "daily_summary">) =>
+  u.daily_summary === null || u.daily_summary === undefined ? !!process.env.OWNER_EMAIL && u.email === process.env.OWNER_EMAIL.trim().toLowerCase() : !!u.daily_summary;
 
 /** Finds or creates the user for a verified email (or a Google account). Returns [user, isNew]. */
 export async function upsertUser(db: DB, email: string, extra: { name?: string | null; googleSub?: string | null } = {}): Promise<[UserRow, boolean]> {

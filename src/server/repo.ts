@@ -266,6 +266,7 @@ const SETTINGS: Record<string, (v: unknown) => unknown> = {
   approval_timer_min: (v) => ([15, 30, 60].includes(Number(v)) ? Number(v) : undefined),
   summary_time: (v) => (typeof v === "string" && TIME.test(v) ? v : undefined),
   send_everything: bool,
+  daily_summary: bool,
   llm_provider: (v) => (v === "gemini" || v === "anthropic" ? v : undefined),
   auto_checks_per_day: (v) => (v !== "" && v !== null && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 10 ? Number(v) : undefined),
   max_booking_usd: (v) => (v === null || v === "" ? null : Number.isFinite(Number(v)) && Number(v) >= 1 && Number(v) <= 100_000 ? Math.round(Number(v) * 100) / 100 : undefined),

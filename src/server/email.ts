@@ -106,7 +106,7 @@ export function alertEmail(a: { title: string; body: string; link?: string | nul
   };
 }
 
-/** The once-a-day email with every routine update. */
+/** The once-a-day email: the waiting routine updates (if any) and the fare numbers. */
 export function summaryEmail(a: { items: { title: string; body: string; at: string }[]; timeZone: string; appUrl: string; stats?: { label: string; lines: string[] }[] }): Omit<Mail, "to"> {
   const stats = a.stats ?? [];
   const statsHtml = stats.length
@@ -117,13 +117,16 @@ export function summaryEmail(a: { items: { title: string; body: string; at: stri
   const rows = a.items
     .map((i) => `<tr><td style="padding:8px 0;border-top:1px solid #eef1f5;font-size:14px;color:#0f172a"><strong>${esc(i.title)}</strong><br><span style="color:#4b5563">${esc(i.body)} · ${fmt(i.at)}</span></td></tr>`)
     .join("");
+  const n = a.items.length;
+  const count = `${n} update${n === 1 ? "" : "s"}`;
+  const quiet = "No new updates waiting today.";
   return {
-    subject: `Your Meno summary: ${a.items.length} update${a.items.length === 1 ? "" : "s"} today`,
-    text: `Your Meno summary\n\n${a.items.map((i) => `• ${i.title} (${fmt(i.at)}): ${i.body}`).join("\n")}${statsText}\n\n${a.appUrl}/activity`,
+    subject: n ? `Your Meno summary: ${count} today` : "Your Meno daily summary",
+    text: `Your Meno summary\n\n${n ? a.items.map((i) => `• ${i.title} (${fmt(i.at)}): ${i.body}`).join("\n") : quiet}${statsText}\n\n${a.appUrl}/activity`,
     html: shell(
-      `<h1 style="margin:0 0 12px;font-size:19px;color:#0f172a">Today with Meno</h1><table role="presentation" width="100%">${rows}</table>${statsHtml}
+      `<h1 style="margin:0 0 12px;font-size:19px;color:#0f172a">Today with Meno</h1>${n ? `<table role="presentation" width="100%">${rows}</table>` : `<p style="margin:0;font-size:14px;color:#4b5563">${quiet}</p>`}${statsHtml}
 <p style="margin:20px 0 0"><a href="${esc(a.appUrl)}/activity" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:8px">See all activity</a></p>`,
-      `${a.items.length} updates from Meno today`,
+      n ? `${count} from Meno today` : "Your fare checks and alerts so far",
     ),
   };
 }

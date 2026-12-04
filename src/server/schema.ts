@@ -357,4 +357,10 @@ export const SCHEMA: string[] = [
   DROP TABLE seller_replays;
   DELETE FROM app_kv WHERE key LIKE 'seller:%'
   `,
+  // v13: the daily summary switch (empty = the default: on for the owner, off for everyone else), Telegram's own sent day
+  `
+  ALTER TABLE users ADD COLUMN daily_summary INTEGER;
+  ALTER TABLE users ADD COLUMN last_summary_tg_date TEXT;
+  UPDATE users SET last_summary_tg_date = date('now')
+  `,
 ];

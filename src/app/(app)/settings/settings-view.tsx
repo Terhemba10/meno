@@ -25,6 +25,7 @@ export type SettingsUser = {
   approval_timer_min: number;
   summary_time: string;
   send_everything: boolean;
+  daily_summary: boolean;
   llm_provider: string;
   telegram: boolean;
   auto_checks_per_day: number;
@@ -60,6 +61,7 @@ export function SettingsView({
 }) {
   const s = useSaver();
   const [everything, setEverything] = useState(user.send_everything);
+  const [daily, setDaily] = useState(user.daily_summary);
   const [perEvent, setPerEvent] = useState<Record<string, { telegram: boolean; email: boolean }>>(() =>
     Object.fromEntries(EVENTS.map((e) => [e.kind, prefs[e.kind] ?? { telegram: true, email: true }])),
   );
@@ -128,7 +130,7 @@ export function SettingsView({
       <Card id="notifications">
         <CardHeader
           title="Notifications"
-          sub={user.emailOk ? "Important alerts arrive at once with sound. Routine ones arrive silently on Telegram and in one daily summary email." : "Important alerts arrive on Telegram at once with sound. Routine ones arrive silently."}
+          sub={user.emailOk ? "Important alerts arrive at once with sound. Routine ones arrive silently on Telegram, and by email in the daily summary." : "Important alerts arrive on Telegram at once with sound. Routine ones arrive silently."}
         />
         <div className="space-y-4">
           {!user.emailOk && <p className="rounded-lg bg-wait-bg p-3 text-sm text-wait-fg">Email alerts need a verified domain – use Telegram.</p>}
@@ -159,10 +161,25 @@ export function SettingsView({
               label={user.emailOk ? "Send everything instantly on both channels" : "Send everything on Telegram with sound"}
             />
           </div>
+          <div className="flex items-center justify-between gap-4 rounded-lg bg-surface-2 p-3">
+            <label htmlFor="daily" className="text-sm">
+              <span className="block font-medium">Daily summary: {daily ? "on" : "off"}</span>
+              <span className="text-muted">{user.emailOk ? "One email and one short Telegram message a day" : "One short Telegram message a day"} with your fare checks and alerts, even on a quiet day.</span>
+            </label>
+            <Switch
+              id="daily"
+              checked={daily}
+              onChange={(v) => {
+                setDaily(v);
+                s.save({ daily_summary: v });
+              }}
+              label="Daily summary"
+            />
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            {user.emailOk && <Field label="Daily summary email at" htmlFor="summary" hint={`Your local time (${user.timezone})`}>
+            <Field label="Daily summary at" htmlFor="summary" hint={`Your local time (${user.timezone}). It goes out with the next hourly run.`}>
               <Input id="summary" type="time" defaultValue={user.summary_time} onChange={(e) => e.target.value && s.save({ summary_time: e.target.value })} />
-            </Field>}
+            </Field>
             <div className="flex flex-wrap items-end gap-2">
               <Button
                 type="button"

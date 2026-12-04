@@ -68,3 +68,8 @@ export const sinceText = (p: Period, timeZone: string) =>
   p.since ? `since ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone }).format(new Date(p.since))}` : "no saved checks yet";
 /** The two lines for one trip, or for all trips. */
 export const periodLines = (p: Period, timeZone: string) => [`Last 7 days: ${countsLine(p.week)}`, `All time (${sinceText(p, timeZone)}): ${countsLine(p.all)}`];
+
+/** The same counts, short enough for a chat message. */
+export const shortCounts = (c: Counts) => `${many(c.checks, "check")}, ${many(c.alerts, "alert")} (${c.inBudget} in budget)`;
+export const shortLines = (p: Period, timeZone: string) =>
+  p.since ? [`7 days: ${shortCounts(p.week)}`, `${sinceText(p, timeZone).replace(/^s/, "S").replace(/ \d{4}$/, "")}: ${shortCounts(p.all)}`] : ["No saved checks yet"];

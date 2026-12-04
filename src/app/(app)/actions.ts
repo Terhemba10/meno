@@ -249,14 +249,14 @@ export async function sendTestNotificationAction(): Promise<{ telegram: string; 
   return { telegram: say("telegram"), email: say("email") };
 }
 
-/** Sends today's summary email now (routine updates waiting for the daily summary). */
+/** Sends the summary email now: waiting routine updates and the fare numbers. */
 export async function sendSummaryNowAction(): Promise<{ message: string }> {
   const user = await requireUser();
   const r = (await (await import("@/server/dispatch")).sendDailySummaries(await db(), { userId: user.id, force: true }))[0];
   if (!r) return { message: "Nothing to send." };
   if (r.reason === "blocked") return { message: "Email alerts need a verified domain. Use Telegram." };
-  if (r.sent) return { message: `Summary sent with ${r.items} update${r.items === 1 ? "" : "s"}.` };
-  return { message: r.items ? "Couldn't send it just now. Try again in a minute." : "No routine updates are waiting for a summary yet." };
+  if (r.sent) return { message: r.items ? `Summary sent with ${r.items} update${r.items === 1 ? "" : "s"}.` : "Summary sent with your fare numbers." };
+  return { message: "Couldn't send it just now. Try again in a minute." };
 }
 
 /* ---------------- "Pay in Nigeria" (owner only) ---------------- */

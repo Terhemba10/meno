@@ -1,6 +1,7 @@
 import { SettingsView } from "./settings-view";
 import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
+import { summaryOn } from "@/server/auth/sessions";
 import { hasSample, notificationPrefs } from "@/server/repo";
 import { setupState } from "@/server/setup";
 import { emailBlocked } from "@/server/email";
@@ -27,6 +28,7 @@ export default async function SettingsPage() {
         approval_timer_min: u.approval_timer_min,
         summary_time: u.summary_time,
         send_everything: !!u.send_everything,
+        daily_summary: summaryOn(u),
         llm_provider: u.llm_provider,
         telegram: !!u.telegram_chat_id,
         auto_checks_per_day: u.auto_checks_per_day,

@@ -1,7 +1,7 @@
 import "server-only";
-import { fareStats, periodLines } from "./stats";
+import { fareStats, periodLines, shortLines, type Period } from "./stats";
 import { all, one, run, type DB } from "./db";
-import type { UserRow } from "./auth/sessions";
+import { summaryOn, type UserRow } from "./auth/sessions";
 import { alertEmail, emailBlocked, NEEDS_DOMAIN, sendEmail, summaryEmail, type Mail, type SendResult } from "./email";
 import { escapeHtml, sendTelegram, type TgButton } from "./telegram";
 import { approvalById, decisionUrl } from "./approvals";
@@ -10,7 +10,7 @@ import { AGENT_VAULT_APPROVALS, WHY_AGENT_VAULT } from "@/lib/setup-steps";
 /**
  * Sends queued notifications.
  *  IMPORTANT → Telegram with sound + email, instantly.
- *  ROUTINE   → Telegram silently (disable_notification), and into the daily summary email.
+ *  ROUTINE   → Telegram silently (disable_notification), and into the daily summary email if it is on.
  *  "Send everything instantly" → both channels, instantly, for every event.
  * Respects per-event, per-channel settings; retries failures with backoff; stays inside
  * free-tier limits (Resend 100 emails/day, ~2/s; Telegram ~30 msgs/s).
@@ -140,6 +140,11 @@ export async function dispatch(db: DB, opts: { userId?: string; limit?: number; 
       result.undeliverable++;
       continue;
     }
+    if (!instant && !summaryOn(u)) {
+      await setStatus(db, r.id, "undeliverable", { error: "Daily summary is off" });
+      result.undeliverable++;
+      continue;
+    }
     if (!instant) {
       await setStatus(db, r.id, "in-summary");
       result.summary++;
@@ -179,51 +184,87 @@ function localNow(tz: string, d = new Date()) {
   return { date: `${p.year}-${p.month}-${p.day}`, hm: `${p.hour}:${p.minute}` };
 }
 
-/** The stats block of the summary: all trips, then each trip with saved checks. Empty before the first check. */
-async function summaryStats(db: DB, u: UserRow, now?: Date) {
+type Scope = { label: string; period: Period };
+
+/** The summary's numbers: all trips, then each of the user's own trips. */
+async function summaryScopes(db: DB, u: UserRow, now?: Date): Promise<Scope[]> {
   const st = await fareStats(db, u.id, now);
-  if (!st.total.since) return [];
   const trips = await all<{ id: string; from_code: string; to_code: string }>(db, "SELECT id, from_code, to_code FROM trips WHERE user_id = ? AND sample = 0 ORDER BY date_from, id", [u.id]);
+  const none = { checks: 0, kiwi: 0, buy: 0, auto: 0, manual: 0, alerts: 0, inBudget: 0 };
   return [
-    { label: "All trips", lines: periodLines(st.total, u.timezone) },
-    ...trips.filter((t) => st.trips[t.id]?.since).map((t) => ({ label: `${t.from_code} → ${t.to_code}`, lines: periodLines(st.trips[t.id], u.timezone) })),
+    { label: "All trips", period: st.total },
+    ...trips.map((t) => ({ label: `${t.from_code} → ${t.to_code}`, period: st.trips[t.id] ?? { week: none, all: none, since: null } })),
   ];
 }
 
+const TG_TRIPS = 10;
+function summaryTelegram(scopes: Scope[], u: UserRow, waiting: number, now: Date) {
+  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: u.timezone }).format(now);
+  const shown = scopes.slice(0, TG_TRIPS + 1);
+  const t = scopes[0].period.all;
+  const blocks = shown.map((s, i) => {
+    const lines = shortLines(s.period, u.timezone);
+    if (!i && s.period.since) lines.push(`Checks: ${t.kiwi} free, ${t.buy} paid · ${t.auto} by timer, ${t.manual} Check fares now`);
+    return `<b>${escapeHtml(s.label)}</b>\n${lines.map(escapeHtml).join("\n")}`;
+  });
+  if (scopes.length > shown.length) blocks.push(`…and ${scopes.length - shown.length} more in Meno`);
+  if (waiting && !emailBlocked(u.email)) blocks.push(`${waiting} routine update${waiting === 1 ? " is" : "s are"} in your summary email.`);
+  return `<b>Meno daily summary · ${escapeHtml(day)}</b>\n\n${blocks.join("\n\n")}`;
+}
+
 /**
- * The daily summary email at each user's chosen local time (default 21:00) with every routine
- * update since the last summary. `force` sends now (Settings button).
+ * The daily summary at each user's chosen local time, for everyone who has it switched on: one email
+ * (waiting routine updates and the fare numbers) and one short Telegram message, even on a quiet day.
+ * Each goes out once a day. `force` is the Settings button: the email only, now, without using up today's.
  */
 export async function sendDailySummaries(db: DB, opts: { userId?: string; force?: boolean; senders?: Senders; now?: Date } = {}) {
   const s = opts.senders ?? realSenders;
   const appUrl = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const now = opts.now ?? new Date();
   const users = await all<UserRow>(db, `SELECT * FROM users ${opts.userId ? "WHERE id = ?" : ""}`, opts.userId ? [opts.userId] : []);
-  const out: { user: string; sent: boolean; items: number; reason?: string }[] = [];
+  const out: { user: string; sent: boolean; items: number; telegram?: boolean; reason?: string }[] = [];
   for (const u of users) {
-    if (emailBlocked(u.email)) {
-      if (opts.force) out.push({ user: u.id, sent: false, items: 0, reason: "blocked" });
-      continue;
+    const { date, hm } = localNow(u.timezone, now);
+    if (!opts.force && (!summaryOn(u) || hm < u.summary_time)) continue;
+    const blocked = emailBlocked(u.email);
+    if (blocked && opts.force) out.push({ user: u.id, sent: false, items: 0, reason: "blocked" });
+    const emailDue = !blocked && (opts.force || u.last_summary_date !== date);
+    const tgDue = !opts.force && !!u.telegram_chat_id && u.last_summary_tg_date !== date;
+    if (!emailDue && !tgDue) continue;
+    const items = await all<Row>(db, "SELECT * FROM notifications WHERE user_id = ? AND channel = 'email' AND status = 'in-summary' AND sample = 0 ORDER BY created_at", [u.id]);
+    const scopes = await summaryScopes(db, u, now);
+    const result: (typeof out)[number] = { user: u.id, sent: false, items: items.length };
+
+    // today is taken before sending, so two runs at the same moment never send it twice
+    const take = async (col: "last_summary_date" | "last_summary_tg_date") =>
+      (await run(db, `UPDATE users SET ${col} = ? WHERE id = ? AND COALESCE(${col}, '') != ?`, [date, u.id, date])).changes === 1;
+    const giveBack = (col: "last_summary_date" | "last_summary_tg_date") => run(db, `UPDATE users SET ${col} = ? WHERE id = ?`, [u[col], u.id]);
+
+    if (tgDue && (await take("last_summary_tg_date"))) {
+      const res = await s.telegram(u.telegram_chat_id!, summaryTelegram(scopes, u, items.length, now), { silent: true, buttons: [[{ text: "Open Fare watch", url: `${appUrl}/fare-watch` }]] });
+      result.telegram = res.ok;
+      // a blocked bot or a rejected message won't get better; anything else is tried again at the next run
+      if (!res.ok && res.status !== 400 && res.status !== 403) await giveBack("last_summary_tg_date");
     }
-    const { date, hm } = localNow(u.timezone, opts.now);
-    if (!opts.force && (hm < u.summary_time || u.last_summary_date === date)) continue;
-    const items = await all<Row>(db, "SELECT * FROM notifications WHERE user_id = ? AND channel = 'email' AND status = 'in-summary' ORDER BY created_at", [u.id]);
-    if (!items.length) {
-      out.push({ user: u.id, sent: false, items: 0, reason: "nothing to summarise" });
-      if (!opts.force) await run(db, "UPDATE users SET last_summary_date = ? WHERE id = ?", [date, u.id]);
-      continue;
+
+    if (emailDue && (opts.force || (await take("last_summary_date")))) {
+      const mail = summaryEmail({
+        items: items.map((i) => ({ title: i.title, body: (JSON.parse(i.payload ?? "{}") as Payload).body ?? "", at: i.created_at })),
+        timeZone: u.timezone,
+        appUrl,
+        stats: scopes.map((x) => ({ label: x.label, lines: periodLines(x.period, u.timezone) })),
+      });
+      const res = await s.email({ to: u.email, ...mail });
+      if (res.ok) {
+        if (items.length) await db.batch(items.map((i) => ({ sql: "UPDATE notifications SET status = 'sent', sent_at = ? WHERE id = ?", args: [new Date().toISOString(), i.id] })), "write");
+        result.sent = true;
+      } else {
+        result.reason = res.reason;
+        if (!opts.force && (res.reason === "network" || res.reason === "rejected")) await giveBack("last_summary_date");
+      }
+      await s.sleep(550);
     }
-    const mail = summaryEmail({ items: items.map((i) => ({ title: i.title, body: (JSON.parse(i.payload ?? "{}") as Payload).body ?? "", at: i.created_at })), timeZone: u.timezone, appUrl, stats: await summaryStats(db, u, opts.now) });
-    const res = await s.email({ to: u.email, ...mail });
-    if (res.ok) {
-      await db.batch(
-        [
-          ...items.map((i) => ({ sql: "UPDATE notifications SET status = 'sent', sent_at = ? WHERE id = ?", args: [new Date().toISOString(), i.id] })),
-          { sql: "UPDATE users SET last_summary_date = ? WHERE id = ?", args: [date, u.id] },
-        ],
-        "write",
-      );
-      out.push({ user: u.id, sent: true, items: items.length });
-    } else out.push({ user: u.id, sent: false, items: items.length, reason: res.reason });
+    out.push(result);
   }
   return out;
 }

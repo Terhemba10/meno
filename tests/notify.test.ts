@@ -44,6 +44,7 @@ describe("dispatcher", () => {
 
   it("ROUTINE → silent Telegram, email waits for the daily summary", async () => {
     const { db, u } = await user();
+    await updateSettings(db, u.id, { daily_summary: true });
     await enqueue(db, u.id, { kind: "fare_check_done", title: "Fare check done", body: "0.023 USD₮" });
     const { s, tg, mail } = fakes();
     await dispatch(db, { senders: s });
@@ -68,7 +69,7 @@ describe("dispatcher", () => {
 
   it("the daily summary goes out at the user's local summary time, once", async () => {
     const { db, u } = await user();
-    await updateSettings(db, u.id, { timezone: "Asia/Qatar", summary_time: "21:00" });
+    await updateSettings(db, u.id, { timezone: "Asia/Qatar", summary_time: "21:00", daily_summary: true });
     await enqueue(db, u.id, { kind: "fare_check_done", title: "Fare check", body: "x" });
     const { s, mail } = fakes();
     await dispatch(db, { senders: s });
