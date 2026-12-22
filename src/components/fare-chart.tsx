@@ -2,10 +2,12 @@
 
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-/** Price over time with the trip's budget lines. Colours come only from CSS tokens. */
-export function FareChart({ data, min, max, label }: { data: { day: string; usd: number }[]; min: number; max: number; label: string }) {
-  const lo = Math.floor((Math.min(min, ...data.map((d) => d.usd)) * 0.95) / 50) * 50;
-  const hi = Math.ceil((Math.max(max, ...data.map((d) => d.usd)) * 1.03) / 50) * 50;
+/** Price over time (USD) with the trip's budget lines, also in USD. With no budget (no exchange rate) the lines are left out. */
+export function FareChart({ data, min, max, label }: { data: { day: string; usd: number }[]; min: number | null; max: number | null; label: string }) {
+  const lines = min !== null && max !== null ? { min, max } : null;
+  const prices = data.map((d) => d.usd);
+  const lo = Math.floor((Math.min(...(lines ? [lines.min] : []), ...prices) * 0.95) / 50) * 50;
+  const hi = Math.ceil((Math.max(...(lines ? [lines.max] : []), ...prices) * 1.03) / 50) * 50;
   return (
     <figure className="h-64 w-full" aria-label={label}>
       <ResponsiveContainer width="100%" height="100%">
@@ -18,13 +20,13 @@ export function FareChart({ data, min, max, label }: { data: { day: string; usd:
             labelStyle={{ color: "var(--muted)" }}
             formatter={(v) => [`$${v}`, "Cheapest valid total"]}
           />
-          <ReferenceLine y={max} stroke="var(--chart-max)" strokeDasharray="6 4" label={{ value: `Max $${max}`, fill: "var(--bad-fg)", fontSize: 12, position: "insideTopRight" }} />
-          <ReferenceLine y={min} stroke="var(--chart-min)" strokeDasharray="6 4" label={{ value: `Great deal $${min}`, fill: "var(--ok-fg)", fontSize: 12, position: "insideBottomRight" }} />
+          {lines && <ReferenceLine y={lines.max} stroke="var(--chart-max)" strokeDasharray="6 4" label={{ value: `Max $${Math.round(lines.max)}`, fill: "var(--bad-fg)", fontSize: 12, position: "insideTopRight" }} />}
+          {lines && <ReferenceLine y={lines.min} stroke="var(--chart-min)" strokeDasharray="6 4" label={{ value: `Great deal $${Math.round(lines.min)}`, fill: "var(--ok-fg)", fontSize: 12, position: "insideBottomRight" }} />}
           <Line type="monotone" dataKey="usd" stroke="var(--chart-1)" strokeWidth={2.5} dot={{ r: 3, fill: "var(--chart-1)" }} activeDot={{ r: 5 }} />
         </LineChart>
       </ResponsiveContainer>
       <figcaption className="sr-only">
-        {label}. Latest {data.at(-1)?.usd} US dollars. Range {min} to {max}.
+        {label}. Latest {data.at(-1)?.usd} US dollars.{lines ? ` Budget about ${Math.round(lines.min)} to ${Math.round(lines.max)} US dollars.` : ""}
       </figcaption>
     </figure>
   );

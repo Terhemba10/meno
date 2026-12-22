@@ -9,6 +9,7 @@ import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
 import { bestFare, hasSample, listActivity, listBookings, listTrips, x402SpentToday } from "@/server/repo";
 import { overMaxBooking } from "@/server/user-limits";
+import { tripBudgetsUsd, verdictUsd } from "@/server/budget";
 import { setupState } from "@/server/setup";
 import { walletBalances } from "@/server/celo";
 import { SETUP_STEPS } from "@/lib/setup-steps";
@@ -23,6 +24,7 @@ export default async function OverviewPage() {
   const [setup, bal] = await Promise.all([setupState(d, user), walletBalances(user.wallet_address)]);
   const trips = await listTrips(d, user.id);
   const bests = await Promise.all(trips.map((t) => bestFare(d, user.id, t.id)));
+  const budgets = await tripBudgetsUsd(d, trips);
   const pending = (await listBookings(d, user.id, "approval")).filter((b) => !overMaxBooking(user, b.total_usd));
   const activity = await listActivity(d, user.id, { limit: 5 });
   const spent = await x402SpentToday(d, user.id);
@@ -106,10 +108,13 @@ export default async function OverviewPage() {
             <ul className="divide-y divide-border">
               {trips.map((t, i) => {
                 const best = bests[i];
-                const lo = t.min_price * 0.85, span = t.max_price * 1.15 - lo;
+                // the fare is in USD and the budget in the trip's currency: compare and draw both in USD
+                const b = budgets[t.id];
+                const lo = b ? b.min * 0.85 : 0, span = b ? b.max * 1.15 - lo : 1;
                 const pos = (v: number) => `${Math.max(0, Math.min(100, ((v - lo) / span) * 100))}%`;
-                const over = best !== null && best > t.max_price;
-                const deal = best !== null && best <= t.min_price;
+                const verdict = best !== null && b ? verdictUsd(best, b) : null;
+                const over = verdict === "over-budget";
+                const deal = verdict === "great-deal";
                 return (
                   <li key={t.id} className="py-4 first:pt-0 last:pb-0">
                     <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -121,14 +126,16 @@ export default async function OverviewPage() {
                       <span className="flex-1" />
                       {deal ? <StatusBadge status="great-deal" /> : <StatusBadge status={t.status} />}
                     </div>
-                    <div className="relative h-8" aria-hidden>
-                      <div className="absolute inset-x-0 top-3 h-2 rounded-full bg-surface-2" />
-                      <div className="absolute top-3 h-2 rounded-full bg-accent-soft" style={{ left: pos(t.min_price), right: `calc(100% - ${pos(t.max_price)})` }} />
-                      {best !== null && <div className={`absolute top-1 size-6 -translate-x-1/2 rounded-full border-2 border-surface ${over ? "bg-bad-dot" : "bg-accent"}`} style={{ left: pos(best) }} />}
-                    </div>
+                    {b && (
+                      <div className="relative h-8" aria-hidden>
+                        <div className="absolute inset-x-0 top-3 h-2 rounded-full bg-surface-2" />
+                        <div className="absolute top-3 h-2 rounded-full bg-accent-soft" style={{ left: pos(b.min), right: `calc(100% - ${pos(b.max)})` }} />
+                        {best !== null && <div className={`absolute top-1 size-6 -translate-x-1/2 rounded-full border-2 border-surface ${over ? "bg-bad-dot" : "bg-accent"}`} style={{ left: pos(best) }} />}
+                      </div>
+                    )}
                     <p className="text-sm text-muted">
-                      Best <span className="font-semibold text-fg">{best !== null ? money(best) : "none yet"}</span> · range {money(t.min_price)}–{money(t.max_price)}
-                      {t.currency !== "USD" && <> (shown in USD)</>}
+                      Best <span className="font-semibold text-fg">{best !== null ? money(best) : "none yet"}</span> · range {money(t.min_price, t.currency)}–{money(t.max_price, t.currency)}
+                      {t.currency !== "USD" && (b ? <> (about {money(b.min)}–{money(b.max)})</> : <> (no exchange rate right now, so no comparison)</>)}
                       {over && <span className="text-bad-fg"> · over your max, not booked</span>}
                     </p>
                   </li>

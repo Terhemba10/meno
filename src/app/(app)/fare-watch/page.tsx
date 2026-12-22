@@ -9,6 +9,7 @@ import { kiwiLink } from "@/server/agent/kiwi";
 import { feeNote, historyNote } from "@/server/agent/price";
 import { latestFares, listTrips, pastChecks } from "@/server/repo";
 import { fareStats, periodLines } from "@/server/stats";
+import { tripBudgetsUsd } from "@/server/budget";
 import { dateOnly, dateTime, durationMins, money, timeOnly } from "@/lib/format";
 
 export const metadata = { title: "Fare watch" };
@@ -18,6 +19,7 @@ export default async function FareWatchPage() {
   const d = await db();
   const trips = await listTrips(d, user.id);
   const data = await Promise.all(trips.map(async (t) => ({ history: await pastChecks(d, user.id, t.id), fares: await latestFares(d, user.id, t.id) })));
+  const budgets = await tripBudgetsUsd(d, trips); // fares are in USD, so the budget lines are too
   const stats = await fareStats(d, user.id);
   const statLines = (id?: string) => {
     const p = id ? stats.trips[id] : stats.total;
@@ -55,7 +57,7 @@ export default async function FareWatchPage() {
                   {t.from_code} → {t.to_code} · {t.name} {t.sample ? <Badge tone="idle">Sample data</Badge> : null}
                 </span>
               }
-              sub={`Range ${money(t.min_price, t.currency)}–${money(t.max_price, t.currency)} · ${t.night_from ? `night window ${t.night_from}–${t.night_to} ${t.from_code} time` : "any departure time"}`}
+              sub={`Range ${money(t.min_price, t.currency)}–${money(t.max_price, t.currency)}${t.currency !== "USD" ? (budgets[t.id] ? ` (about ${money(budgets[t.id]!.min)}–${money(budgets[t.id]!.max)})` : " (no exchange rate right now, so no budget lines)") : ""} ·${t.night_from ? `night window ${t.night_from}–${t.night_to} ${t.from_code} time` : "any departure time"}`}
               action={<StatusBadge status={t.status} />}
             />
             {!t.sample && (
@@ -77,7 +79,7 @@ export default async function FareWatchPage() {
                   {note.rise && <Badge tone="wait">Up {money(note.rise)} since the last check</Badge>}
                 </p>
               )}
-              <FareChart data={history.map((h) => ({ day: dateTime(h.at, user.timezone), usd: h.usd }))} min={t.min_price} max={t.max_price} label={`Cheapest fare over time, ${t.from_code} to ${t.to_code}`} />
+              <FareChart data={history.map((h) => ({ day: dateTime(h.at, user.timezone), usd: h.usd }))} min={budgets[t.id]?.min ?? null} max={budgets[t.id]?.max ?? null} label={`Cheapest fare over time, ${t.from_code} to ${t.to_code}`} />
               <details className="mt-3 text-sm">
                 <summary className="cursor-pointer py-2 font-medium">Past checks ({history.length})</summary>
                 <ul className="mt-2 space-y-1">
